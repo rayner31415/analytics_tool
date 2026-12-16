@@ -38,7 +38,7 @@ core_django/media/
 *.duckdb
 *.duckdb.wal
 *.duckdb.tmp
-data_lake/
+data_lake/demo_data
 analytics_fastapi/app/data_lake/sync_schedules.json
 backups/
 
