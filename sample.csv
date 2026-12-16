@@ -1,0 +1,6 @@
+id,first_name,last_name,email,city,role,active,created_at
+1,Lucas,Almeida,lucas.almeida@example.com,Sao Paulo,Analyst,true,2026-01-15
+2,Mariana,Costa,mariana.costa@example.com,Rio de Janeiro,Engineer,true,2026-02-03
+3,Rafael,Souza,rafael.souza@example.com,Belo Horizonte,Manager,false,2026-02-18
+4,Beatriz,Oliveira,beatriz.oliveira@example.com,Curitiba,Designer,true,2026-03-05
+5,Gabriel,Pereira,gabriel.pereira@example.com,Porto Alegre,Analyst,true,2026-03-22

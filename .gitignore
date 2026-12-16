@@ -1,0 +1,91 @@
+# ==============================================================================
+# Secrets, Environment & Credentials
+# ==============================================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+*service_account*.json
+*credentials*.json
+
+# ==============================================================================
+# Python / Django / FastAPI
+# ==============================================================================
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+core_django/staticfiles/
+core_django/media/
+
+# ==============================================================================
+# Local Databases, DuckDB & Runtime State
+# ==============================================================================
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp
+data_lake/
+analytics_fastapi/app/data_lake/sync_schedules.json
+backups/
+
+# ==============================================================================
+# Large Datasets (avoid GitHub 100 MB limit; keep small demo CSV)
+# ==============================================================================
+analytics_fastapi/app/data_lake/demo_data/*.csv
+analytics_fastapi/app/data_lake/demo_data/*.xlsx
+analytics_fastapi/app/data_lake/demo_data/*.parquet
+analytics_fastapi/app/data_lake/demo_data/*.ipynb
+!analytics_fastapi/app/data_lake/demo_data/retail_price.csv
+
+# ==============================================================================
+# Local LLM Models (GGUF / Hugging Face weights)
+# ==============================================================================
+get_model/models/
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# ==============================================================================
+# Flutter / Dart (complements frontend/.gitignore)
+# ==============================================================================
+frontend/.dart_tool/
+frontend/build/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+frontend/.packages
+frontend/linux/flutter/ephemeral/
+frontend/macos/Flutter/ephemeral/
+frontend/windows/flutter/ephemeral/
+frontend/coverage/
+
+# ==============================================================================
+# IDEs, Editors, OS & Logs
+# ==============================================================================
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.log
+nohup.out
+

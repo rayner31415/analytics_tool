@@ -1,0 +1,80 @@
+services:
+  core_django:
+    build:
+      context: ./core_django
+      dockerfile: Dockerfile
+    container_name: analytics_core_django
+    restart: unless-stopped
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-change-me-in-production-use-long-random-key}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+      DJANGO_CORS_ALLOW_ALL: ${DJANGO_CORS_ALLOW_ALL:-true}
+      DJANGO_CORS_ALLOWED_ORIGINS: ${DJANGO_CORS_ALLOWED_ORIGINS:-}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+      DJANGO_DB_PATH: /app/data/db.sqlite3
+    volumes:
+      - django_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.close()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks:
+      - analytics_net
+
+  analytics_fastapi:
+    build:
+      context: ./analytics_fastapi
+      dockerfile: Dockerfile
+    container_name: analytics_fastapi
+    restart: unless-stopped
+    depends_on:
+      - core_django
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-change-me-in-production-use-long-random-key}
+      JWT_ALGORITHM: HS256
+      CORE_DJANGO_URL: http://core_django:8000/api
+      DUCKDB_PATH: /app/app/data_lake/analytics.duckdb
+      ALLOWED_ORIGINS: '["*"]'
+      MODEL_PATH: ${LLM_MODEL_PATH:-/models/model.gguf}
+      LLM_N_CTX: ${LLM_N_CTX:-8192}
+    volumes:
+      - duckdb_data:/app/app/data_lake
+      - ./get_model/models:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks:
+      - analytics_net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        CORE_DJANGO_URL: ${FRONTEND_DJANGO_URL:-/django/api}
+        ANALYTICS_FASTAPI_URL: ${FRONTEND_FASTAPI_URL:-/analytics}
+    container_name: analytics_frontend
+    restart: unless-stopped
+    depends_on:
+      - core_django
+      - analytics_fastapi
+    ports:
+      - "${APP_PORT:-80}:80"
+    networks:
+      - analytics_net
+
+volumes:
+  django_data:
+    driver: local
+  duckdb_data:
+    driver: local
+
+networks:
+  analytics_net:
+    driver: bridge
