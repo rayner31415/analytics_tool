@@ -58,6 +58,31 @@ class DashboardCanvasViewModel extends ChangeNotifier {
 
   int _cardCounter = 0;
 
+  bool _isDraggingSidebarTab = false;
+  bool get isDraggingSidebarTab => _isDraggingSidebarTab;
+
+  bool _dropConsumedByMultiTab = false;
+
+  void setDraggingSidebarTab(bool dragging) {
+    if (dragging) {
+      _dropConsumedByMultiTab = false;
+    }
+    if (_isDraggingSidebarTab != dragging) {
+      _isDraggingSidebarTab = dragging;
+      notifyListeners();
+    }
+  }
+
+  void markDropConsumedByMultiTab() {
+    _dropConsumedByMultiTab = true;
+  }
+
+  bool consumeMultiTabDropFlag() {
+    final consumed = _dropConsumedByMultiTab;
+    _dropConsumedByMultiTab = false;
+    return consumed;
+  }
+
   bool _loadingReports = false;
   bool get loadingReports => _loadingReports;
 

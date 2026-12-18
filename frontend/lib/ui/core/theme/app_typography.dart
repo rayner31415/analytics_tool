@@ -94,4 +94,3 @@ abstract final class AppTypography {
     );
   }
 }
-

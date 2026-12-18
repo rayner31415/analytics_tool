@@ -88,4 +88,5 @@ frontend/coverage/
 Thumbs.db
 *.log
 nohup.out
+deploy/windows/logs/
 

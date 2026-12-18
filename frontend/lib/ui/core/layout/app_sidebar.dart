@@ -263,7 +263,7 @@ class _GmailNavPill extends StatelessWidget {
     return collapsed
         ? SizedBox(
             width: 48,
-            child: Tooltip(message: item.label, child: pill),
+            child: Tooltip(message: context.t(item.label), child: pill),
           )
         : pill;
   }

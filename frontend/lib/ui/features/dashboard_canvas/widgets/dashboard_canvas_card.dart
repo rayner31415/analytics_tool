@@ -93,6 +93,10 @@ class _DashboardCanvasCardState extends State<DashboardCanvasCard> {
                             authClient: widget.viewModel.authClient,
                           ),
                           isEditing: editMode,
+                          isDraggingSidebarTab:
+                              widget.viewModel.isDraggingSidebarTab,
+                          onDropConsumed:
+                              widget.viewModel.markDropConsumedByMultiTab,
                           onConfigChanged: (cfg) => widget.viewModel
                               .updateCardConfig(widget.card.id, cfg),
                         )
@@ -133,11 +137,15 @@ class _DashboardCanvasCardState extends State<DashboardCanvasCard> {
                                     ],
                                   ),
                                 )
-                              : PerspectiveViewerWidget(
-                          key: ValueKey('${card.id}-view'),
-                          data: card.rows,
-                          config: card.config,
-                        ),
+                              : IgnorePointer(
+                                  ignoring:
+                                      widget.viewModel.isDraggingSidebarTab,
+                                  child: PerspectiveViewerWidget(
+                                    key: ValueKey('${card.id}-view'),
+                                    data: card.rows,
+                                    config: card.config,
+                                  ),
+                                ),
                 ),
               ],
             ),

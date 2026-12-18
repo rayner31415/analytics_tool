@@ -12,6 +12,12 @@ import '../widgets/dashboard_canvas_card.dart';
 import '../widgets/reports_tree_sidebar.dart';
 
 import '../../../core/l10n/app_localizations.dart';
+
+/// Private marker type so [Dashboard]'s internal `DragTarget` never swallows
+/// `Map<String, Object?>` drags coming from [ReportsTreeSidebar].
+class _InternalGridDrag {
+  const _InternalGridDrag();
+}
 /// Page with a left [ReportsTreeSidebar] of saved Reports & Tabs that can be
 /// dragged onto a resizable [SliverDashboard] canvas on the right.
 class DashboardCanvasView extends StatefulWidget {
@@ -276,6 +282,7 @@ class _DashboardCanvasViewState extends State<DashboardCanvasView> {
                       reports: _viewModel.reports,
                       isLoading: _viewModel.loadingReports,
                       onTabDragStateChanged: (dragging) {
+                        _viewModel.setDraggingSidebarTab(dragging);
                         if (_isDraggingSidebarTab != dragging && mounted) {
                           setState(() => _isDraggingSidebarTab = dragging);
                         }
@@ -283,19 +290,36 @@ class _DashboardCanvasViewState extends State<DashboardCanvasView> {
                     ),
                     const SizedBox(width: AppTokens.space12),
                     Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Container(
+                      child: DragTarget<Map<String, Object?>>(
+                        onAcceptWithDetails: (details) {
+                          _viewModel.setDraggingSidebarTab(false);
+                          if (mounted) {
+                            setState(() => _isDraggingSidebarTab = false);
+                          }
+                          if (_viewModel.consumeMultiTabDropFlag()) {
+                            return;
+                          }
+                          _viewModel.addDroppedTab(details.data);
+                        },
+                        builder: (context, candidateData, _) {
+                          final active = candidateData.isNotEmpty;
+                          return AnimatedContainer(
+                            duration: const Duration(milliseconds: 120),
                             decoration: BoxDecoration(
+                              color: active
+                                  ? theme.colorScheme.primary
+                                      .withValues(alpha: 0.06)
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(
                                 AppTokens.radiusMd,
                               ),
                               border: Border.all(
-                                color: _isDraggingSidebarTab
+                                color: (_isDraggingSidebarTab || active)
                                     ? theme.colorScheme.primary
                                     : theme.colorScheme.outlineVariant,
-                                width: _isDraggingSidebarTab ? 2 : 1,
+                                width: active
+                                    ? 2.5
+                                    : (_isDraggingSidebarTab ? 2 : 1),
                               ),
                             ),
                             child: _viewModel.cards.isEmpty
@@ -306,98 +330,26 @@ class _DashboardCanvasViewState extends State<DashboardCanvasView> {
                                       ),
                                     ),
                                   )
-                                : IgnorePointer(
-                                    ignoring: _isDraggingSidebarTab,
-                                    child: Dashboard<Object>(
-                                      controller:
-                                          _viewModel.dashboardController,
-                                      dragStartGesture: DragStartGesture.tap,
-                                      onItemsDeleted: _viewModel.onItemsDeleted,
-                                      itemBuilder: (context, item) {
-                                        final card = _viewModel.cards[item.id];
-                                        if (card == null) {
-                                          return const SizedBox.shrink();
-                                        }
-                                        return DashboardCanvasCard(
-                                          key: ValueKey(item.id),
-                                          card: card,
-                                          viewModel: _viewModel,
-                                          onRemove: () =>
-                                              _viewModel.removeCard(item.id),
-                                        );
-                                      },
-                                    ),
+                                : Dashboard<_InternalGridDrag>(
+                                    controller: _viewModel.dashboardController,
+                                    dragStartGesture: DragStartGesture.tap,
+                                    onItemsDeleted: _viewModel.onItemsDeleted,
+                                    itemBuilder: (context, item) {
+                                      final card = _viewModel.cards[item.id];
+                                      if (card == null) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return DashboardCanvasCard(
+                                        key: ValueKey(item.id),
+                                        card: card,
+                                        viewModel: _viewModel,
+                                        onRemove: () =>
+                                            _viewModel.removeCard(item.id),
+                                      );
+                                    },
                                   ),
-                          ),
-                          if (_isDraggingSidebarTab || _viewModel.cards.isEmpty)
-                            Positioned.fill(
-                              child: DragTarget<Map<String, Object?>>(
-                                onAcceptWithDetails: (details) {
-                                  setState(() => _isDraggingSidebarTab = false);
-                                  _viewModel.addDroppedTab(details.data);
-                                },
-                                builder: (context, candidateData, _) {
-                                  final active = candidateData.isNotEmpty;
-                                  if (!_isDraggingSidebarTab && !active) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return AnimatedContainer(
-                                    duration: const Duration(milliseconds: 120),
-                                    decoration: BoxDecoration(
-                                      color: active
-                                          ? theme.colorScheme.primary
-                                              .withValues(alpha: 0.14)
-                                          : theme.colorScheme.primary
-                                              .withValues(alpha: 0.05),
-                                      borderRadius: BorderRadius.circular(
-                                        AppTokens.radiusMd,
-                                      ),
-                                      border: Border.all(
-                                        color: theme.colorScheme.primary,
-                                        width: active ? 2.5 : 1.5,
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 10,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: theme
-                                            .colorScheme.surfaceContainerHigh
-                                            .withValues(alpha: 0.92),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: theme.colorScheme.primary,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.add_box_rounded,
-                                            size: 20,
-                                            color: theme.colorScheme.primary,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            active
-                                                ? 'Solte para adicionar o card ao dashboard'
-                                                : 'Arraste até aqui e solte para adicionar ao grid',
-                                            style: theme.textTheme.bodyMedium
-                                                ?.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                        ],
+                          );
+                        },
                       ),
                     ),
                   ],

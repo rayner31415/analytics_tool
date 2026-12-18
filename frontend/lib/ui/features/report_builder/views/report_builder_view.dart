@@ -27,7 +27,7 @@ class _ReportTabState {
   String title;
   String tableName;
   Object rows;
-  final Map<String, Object?>? config;
+  Map<String, Object?>? config;
   final PerspectiveController controller = PerspectiveController();
 }
 
@@ -149,12 +149,32 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
     );
   }
 
+  Future<void> _snapshotActiveTabConfig() async {
+    final tab = _activeTab;
+    if (tab == null) return;
+    try {
+      final liveCfg = await tab.controller.saveWorkspace();
+      if (liveCfg.isNotEmpty) {
+        tab.config = liveCfg;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _switchTab(int index) async {
+    if (index == _activeTabIndex || index < 0 || index >= _tabs.length) return;
+    await _snapshotActiveTabConfig();
+    if (!mounted) return;
+    setState(() => _activeTabIndex = index);
+  }
+
   Future<void> _addTab(
     String tableName, {
     String? title,
     Map<String, Object?>? config,
     String? fallbackJsonRows,
   }) async {
+    await _snapshotActiveTabConfig();
+    if (!mounted) return;
     setState(() => _loading = true);
     try {
       final rows = await _loadRowsForSource(
@@ -350,13 +370,11 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
     if (selection == null) return;
 
     try {
+      await _snapshotActiveTabConfig();
       final tabsPayload = <Map<String, Object?>>[];
       for (var i = 0; i < _tabs.length; i++) {
         final tab = _tabs[i];
-        final liveCfg = await tab.controller.saveWorkspace();
-        final cfg = liveCfg.isNotEmpty
-            ? liveCfg
-            : (tab.config ?? const <String, Object?>{});
+        final cfg = tab.config ?? const <String, Object?>{};
         tabsPayload.add({
           'title': tab.title,
           'table_name': tab.tableName,
@@ -551,8 +569,7 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
                             : null,
                         selected: isActive,
                         label: Text(tab.title),
-                        onPressed: () =>
-                            setState(() => _activeTabIndex = index),
+                        onPressed: () => _switchTab(index),
                         onDeleted: _tabs.length > 1
                             ? () => _closeTab(index)
                             : null,
@@ -576,21 +593,13 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
                       : Row(
                           children: [
                             Expanded(
-                              child: IndexedStack(
-                                index: _activeTabIndex.clamp(
-                                  0,
-                                  _tabs.length - 1,
+                              child: PerspectiveViewerWidget(
+                                key: ValueKey(
+                                  '${activeTab.id}-${activeTab.tableName}',
                                 ),
-                                children: _tabs.map((tab) {
-                                  return PerspectiveViewerWidget(
-                                    key: ValueKey(
-                                      '${tab.id}-${tab.tableName}',
-                                    ),
-                                    controller: tab.controller,
-                                    data: tab.rows,
-                                    config: tab.config,
-                                  );
-                                }).toList(),
+                                controller: activeTab.controller,
+                                data: activeTab.rows,
+                                config: activeTab.config,
                               ),
                             ),
                             if (_showChat)

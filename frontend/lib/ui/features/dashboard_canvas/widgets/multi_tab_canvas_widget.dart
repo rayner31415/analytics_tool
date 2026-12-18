@@ -48,12 +48,16 @@ class MultiTabCanvasWidget extends StatefulWidget {
     required this.apiClient,
     required this.isEditing,
     required this.onConfigChanged,
+    this.isDraggingSidebarTab = false,
+    this.onDropConsumed,
   });
 
   final Map<String, Object?> config;
   final AnalyticsFastApiClient apiClient;
   final bool isEditing;
   final ValueChanged<Map<String, Object?>> onConfigChanged;
+  final bool isDraggingSidebarTab;
+  final VoidCallback? onDropConsumed;
 
   @override
   State<MultiTabCanvasWidget> createState() => _MultiTabCanvasWidgetState();
@@ -338,26 +342,39 @@ class _MultiTabCanvasWidgetState extends State<MultiTabCanvasWidget>
               )
             : _tabData[tab.id] == null
                 ? const Center(child: CircularProgressIndicator())
-                : PerspectiveViewerWidget(
-                    key: ValueKey('multitab-${tab.id}-${tab.tableName}'),
-                    data: _tabData[tab.id]!,
-                    config: tab.perspectiveConfig,
+                : IgnorePointer(
+                    ignoring: widget.isDraggingSidebarTab,
+                    child: PerspectiveViewerWidget(
+                      key: ValueKey('multitab-${tab.id}-${tab.tableName}'),
+                      data: _tabData[tab.id]!,
+                      config: tab.perspectiveConfig,
+                    ),
                   );
 
-    if (!widget.isEditing) return content;
+    if (!widget.isEditing && !widget.isDraggingSidebarTab) return content;
 
     return DragTarget<Map<String, Object?>>(
-      onAcceptWithDetails: (details) => _onDropIntoTab(index, details.data),
+      onAcceptWithDetails: (details) {
+        widget.onDropConsumed?.call();
+        _onDropIntoTab(index, details.data);
+      },
       builder: (context, candidate, rejected) {
         final active = candidate.isNotEmpty;
         return Container(
           decoration: BoxDecoration(
             color: active
-                ? theme.colorScheme.primary.withValues(alpha: 0.08)
-                : Colors.transparent,
+                ? theme.colorScheme.primary.withValues(alpha: 0.14)
+                : widget.isDraggingSidebarTab
+                    ? theme.colorScheme.primary.withValues(alpha: 0.04)
+                    : Colors.transparent,
             border: active
-                ? Border.all(color: theme.colorScheme.primary, width: 2)
-                : null,
+                ? Border.all(color: theme.colorScheme.primary, width: 2.5)
+                : widget.isDraggingSidebarTab
+                    ? Border.all(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.45),
+                        width: 1.2,
+                      )
+                    : null,
           ),
           child: content,
         );
