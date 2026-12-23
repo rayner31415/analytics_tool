@@ -14,6 +14,7 @@ from .views import (
     DataSyncJobViewSet,
     GlobalSearchView,
     InflationAnalysisViewSet,
+    NotebookDocumentViewSet,
     ReportViewSet,
     RepositoryNodeViewSet,
     SavedAnalysisViewSet,
@@ -38,6 +39,7 @@ router.register(r"statistical-methodologies", StatisticalMethodologyViewSet, bas
 router.register(r"repository-nodes", RepositoryNodeViewSet, basename="repository-node")
 router.register(r"api-endpoints", ApiEndpointSourceViewSet, basename="api-endpoint")
 router.register(r"data-sync-jobs", DataSyncJobViewSet, basename="data-sync-job")
+router.register(r"notebooks", NotebookDocumentViewSet, basename="notebook")
 
 urlpatterns = [
     path("auth/token/", CustomTokenObtainPairView.as_view(), name="token_obtain_pair"),

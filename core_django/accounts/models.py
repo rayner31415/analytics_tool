@@ -107,6 +107,12 @@ class User(AbstractUser):
         related_name="users",
     )
     allowed_tables = models.JSONField(default=list, blank=True)
+    default_background_asset = models.CharField(
+        max_length=255,
+        blank=True,
+        default="assets/images/bg21.jpg",
+    )
+    default_background_custom = models.TextField(blank=True, default="")
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]
@@ -552,6 +558,7 @@ class RepositoryNode(MP_Node):
         ("inflation", "Análise de Inflação"),
         ("statistical", "Análise Estatística"),
         ("methodology", "Metodologia Estatística"),
+        ("notebook", "Notebook (.ipynb)"),
     ]
 
     owner = models.ForeignKey(
@@ -740,3 +747,93 @@ class DataSyncRunLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.job.name} ({self.status}) @ {self.started_at}"
+
+
+class NotebookDocument(models.Model):
+    """Stores a JupyterLab-compatible (.ipynb / nbformat v4.5) notebook."""
+
+    KERNEL_CHOICES = [
+        ("python", "Python 3"),
+        ("r", "R"),
+    ]
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="notebooks",
+    )
+    title = models.CharField(max_length=180, default="Novo Notebook")
+    description = models.TextField(blank=True, default="")
+    kernel = models.CharField(
+        max_length=16,
+        choices=KERNEL_CHOICES,
+        default="python",
+    )
+    nbformat_json = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"[{self.kernel}] {self.title} ({self.user.email})"
+
+
+def _cleanup_notebook_repository_nodes(sender, instance, **kwargs):
+    if not instance.pk:
+        return
+    for node in RepositoryNode.objects.filter(
+        node_type="notebook", resource_id=instance.pk
+    ):
+        node.delete()
+
+
+post_delete.connect(_cleanup_notebook_repository_nodes, sender=NotebookDocument)
+
+
+def _notebook_workspace_upload_path(instance, filename: str) -> str:
+    import os
+    import re
+
+    base = os.path.basename(filename or "arquivo")
+    safe = re.sub(r"[^a-zA-Z0-9._-]", "_", base)[:120] or "arquivo"
+    return f"notebook_workspaces/user_{instance.user_id}/nb_{instance.notebook_id}/{safe}"
+
+
+class NotebookWorkspaceFile(models.Model):
+    """Per-user, per-notebook uploaded local data file usable inside Python & R cells."""
+
+    notebook = models.ForeignKey(
+        NotebookDocument,
+        on_delete=models.CASCADE,
+        related_name="workspace_files",
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="notebook_workspace_files",
+    )
+    filename = models.CharField(max_length=160)
+    content_type = models.CharField(max_length=120, blank=True, default="")
+    size_bytes = models.PositiveIntegerField(default=0)
+    file = models.FileField(upload_to=_notebook_workspace_upload_path)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        unique_together = ("notebook", "user", "filename")
+
+    def __str__(self) -> str:
+        return f"{self.filename} (user={self.user_id}, nb={self.notebook_id})"
+
+
+def _cleanup_workspace_file_on_delete(sender, instance, **kwargs):
+    if instance.file:
+        try:
+            instance.file.delete(save=False)
+        except Exception:
+            pass
+
+
+post_delete.connect(_cleanup_workspace_file_on_delete, sender=NotebookWorkspaceFile)

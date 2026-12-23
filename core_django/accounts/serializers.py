@@ -17,6 +17,8 @@ from .models import (
     DataSyncJob,
     DataSyncRunLog,
     InflationAnalysis,
+    NotebookDocument,
+    NotebookWorkspaceFile,
     Report,
     ReportShare,
     ReportTab,
@@ -1130,3 +1132,51 @@ class DataSyncJobSerializer(serializers.ModelSerializer):
         if secret is not None and secret == "":
             validated_data.pop("auth_secret", None)
         return super().update(instance, validated_data)
+
+
+class NotebookDocumentSerializer(serializers.ModelSerializer):
+    owner_email = serializers.EmailField(source="user.email", read_only=True)
+    cells_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = NotebookDocument
+        fields = [
+            "id",
+            "user",
+            "owner_email",
+            "title",
+            "description",
+            "kernel",
+            "nbformat_json",
+            "cells_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "user",
+            "owner_email",
+            "cells_count",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_cells_count(self, obj) -> int:
+        nb = obj.nbformat_json if isinstance(obj.nbformat_json, dict) else {}
+        cells = nb.get("cells")
+        return len(cells) if isinstance(cells, list) else 0
+
+
+class NotebookWorkspaceFileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NotebookWorkspaceFile
+        fields = [
+            "id",
+            "notebook",
+            "user",
+            "filename",
+            "content_type",
+            "size_bytes",
+            "created_at",
+        ]
+        read_only_fields = fields

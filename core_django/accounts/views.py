@@ -17,13 +17,17 @@ from .models import (
     Client,
     Country,
     DashboardCanvas,
+    DashboardCanvasItem,
     DashboardFavorite,
     DashboardShare,
     DataSyncJob,
     DataSyncRunLog,
     InflationAnalysis,
+    NotebookDocument,
+    NotebookWorkspaceFile,
     Report,
     ReportShare,
+    ReportTab,
     RepositoryNode,
     SavedAnalysis,
     StatisticalAnalysis,
@@ -49,6 +53,8 @@ from .serializers import (
     DataSyncJobSerializer,
     DataSyncRunLogSerializer,
     InflationAnalysisSerializer,
+    NotebookDocumentSerializer,
+    NotebookWorkspaceFileSerializer,
     ReportSerializer,
     RepositoryNodeSerializer,
     SavedAnalysisSerializer,
@@ -270,6 +276,98 @@ class UserViewSet(viewsets.ModelViewSet):
             }
         )
 
+    @action(
+        detail=False,
+        methods=["get", "put", "patch"],
+        url_path="me/background",
+        permission_classes=[permissions.IsAuthenticated],
+    )
+    def my_background(self, request):
+        """Gets or updates the authenticated user's default background image."""
+        import re
+
+        user = request.user
+        if request.method == "GET":
+            return Response(
+                {
+                    "asset_path": user.default_background_asset or "assets/images/bg21.jpg",
+                    "custom_data_url": user.default_background_custom or "",
+                }
+            )
+
+        asset_path = str(request.data.get("asset_path") or "").strip()
+        custom_data_url = str(request.data.get("custom_data_url") or "").strip()
+        filename = str(request.data.get("filename") or "").lower()
+
+        if custom_data_url:
+            if re.search(
+                r"\b(rino|rinoceronte|rinocerontes|rhino|rhinos|rhinoceros|diceros|ceratotherium)\b",
+                filename,
+            ):
+                return Response(
+                    {"detail": "Imagem bloqueada: conteúdo com rinoceronte não é permitido."},
+                    status=400,
+                )
+            if len(custom_data_url) > 6 * 1024 * 1024:
+                return Response(
+                    {"detail": "A imagem enviada excede o limite de 4 MB."},
+                    status=400,
+                )
+            user.default_background_custom = custom_data_url
+            user.default_background_asset = ""
+        elif asset_path:
+            user.default_background_asset = asset_path[:255]
+            user.default_background_custom = ""
+        else:
+            return Response(
+                {"detail": "Informe 'asset_path' ou 'custom_data_url'."},
+                status=400,
+            )
+
+        user.save(
+            update_fields=["default_background_asset", "default_background_custom"]
+        )
+        return Response(
+            {
+                "asset_path": user.default_background_asset,
+                "custom_data_url": user.default_background_custom,
+            }
+        )
+
+    @action(detail=True, methods=["post"], url_path="toggle_active")
+    def toggle_active(self, request, pk=None):
+        """Enables or disables a user account. Disabled users cannot access any API or query."""
+        if not (request.user.is_superuser or request.user.role == User.Role.ADMIN):
+            return Response(
+                {"detail": "Apenas Admin pode ativar ou desativar usuários."},
+                status=403,
+            )
+        target = self.get_object()
+        if target.id == request.user.id:
+            return Response(
+                {"detail": "Você não pode desativar a sua própria conta."},
+                status=400,
+            )
+        target.is_active = not target.is_active
+        target.save(update_fields=["is_active"])
+        AuditLog.objects.create(
+            user=request.user,
+            user_email=request.user.email,
+            method="POST",
+            path=f"/api/users/{target.id}/toggle_active/",
+            event_type="user_status_change",
+            details=f"Usuário {target.email} {'ativado' if target.is_active else 'desativado'} por {request.user.email}.",
+            status_code=200,
+            ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+        )
+        return Response(
+            {
+                "id": target.id,
+                "email": target.email,
+                "is_active": target.is_active,
+            }
+        )
+
 
 class ChatConversationViewSet(viewsets.ModelViewSet):
     serializer_class = ChatConversationSerializer
@@ -400,7 +498,14 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 ).count(),
                 "sql_errors": qs.filter(event_type="sql_error").count(),
                 "visual_errors": qs.filter(event_type="visual_error").count(),
-                "malicious_attempts": qs.filter(event_type="malicious_sql").count(),
+                "notebook_errors": qs.filter(event_type="notebook_error").count(),
+                "total_errors": qs.filter(
+                    event_type__in=["sql_error", "visual_error", "notebook_error"]
+                ).count(),
+                "malicious_attempts": qs.filter(
+                    event_type__in=["malicious_sql", "malicious_notebook", "malicious_upload", "unauthorized_access"]
+                ).count(),
+                "pending_users": User.objects.filter(is_active=False).count(),
                 "total_events": qs.count(),
                 "by_method": by_method,
             }
@@ -559,6 +664,52 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 }
             )
 
+        notebooks_detailed = []
+        for nb in NotebookDocument.objects.filter(user=target):
+            nb_json = nb.nbformat_json if isinstance(nb.nbformat_json, dict) else {}
+            raw_cells = nb_json.get("cells") if isinstance(nb_json.get("cells"), list) else []
+            code_cells = [c for c in raw_cells if isinstance(c, dict) and c.get("cell_type") == "code"]
+            md_cells = [c for c in raw_cells if isinstance(c, dict) and c.get("cell_type") == "markdown"]
+            elements = [
+                {
+                    "title": f"Célula {idx + 1} ({c.get('cell_type', 'code')})",
+                    "element_type": str(c.get("cell_type", "code")),
+                    "source_label": f"Kernel {nb.kernel.upper()}",
+                    "table_name": f"notebook:{nb.id}",
+                    "plugins": [nb.kernel],
+                }
+                for idx, c in enumerate(raw_cells[:25])
+                if isinstance(c, dict)
+            ]
+            notebooks_detailed.append(
+                {
+                    "id": nb.id,
+                    "title": nb.title,
+                    "kernel": nb.kernel,
+                    "description": nb.description,
+                    "created_at": nb.created_at,
+                    "updated_at": nb.updated_at,
+                    "elements_count": len(raw_cells),
+                    "code_cells_count": len(code_cells),
+                    "markdown_cells_count": len(md_cells),
+                    "data_sources": [
+                        {
+                            "table_name": f"notebook:{nb.id}",
+                            "source_label": f"Notebook {nb.kernel.upper()}",
+                        }
+                    ],
+                    "elements": elements,
+                }
+            )
+
+        malicious_types = [
+            "malicious_sql",
+            "malicious_notebook",
+            "malicious_upload",
+            "unauthorized_access",
+        ]
+        error_types = ["sql_error", "visual_error", "notebook_error"]
+
         return Response(
             {
                 "user": {
@@ -572,22 +723,22 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 "session_stats": {
                     "total_actions": logs.count(),
                     "sql_queries_count": logs.filter(event_type="sql_query").count(),
-                    "malicious_count": logs.filter(event_type="malicious_sql").count(),
-                    "errors_count": logs.filter(
-                        event_type__in=["sql_error", "visual_error"]
-                    ).count(),
+                    "malicious_count": logs.filter(event_type__in=malicious_types).count(),
+                    "errors_count": logs.filter(event_type__in=error_types).count(),
+                    "notebooks_count": len(notebooks_detailed),
                 },
                 "sql_queries": AuditLogSerializer(
                     logs.filter(event_type="sql_query")[:30], many=True
                 ).data,
                 "malicious_attempts": AuditLogSerializer(
-                    logs.filter(event_type="malicious_sql")[:30], many=True
+                    logs.filter(event_type__in=malicious_types)[:50], many=True
                 ).data,
                 "pages_accessed": AuditLogSerializer(
                     logs.filter(method="GET")[:30], many=True
                 ).data,
                 "reports_created": reports_detailed,
                 "dashboards_created": dashboards_detailed,
+                "notebooks_created": notebooks_detailed,
             }
         )
 
@@ -676,6 +827,35 @@ class ReportViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, pk=None):
+        """Clones a Report and all of its tabs into a new Report owned by the user."""
+        source = self.get_object()
+        new_title = str(request.data.get("title") or f"{source.title} (Cópia)").strip()[:160]
+        copy = Report.objects.create(user=request.user, title=new_title)
+        for tab in source.tabs.all():
+            ReportTab.objects.create(
+                report=copy,
+                title=tab.title,
+                table_name=tab.table_name,
+                perspective_config=tab.perspective_config,
+                order=tab.order,
+            )
+        AuditLog.objects.create(
+            user=request.user,
+            user_email=request.user.email,
+            method="POST",
+            path=f"/api/reports/{source.id}/duplicate/",
+            event_type="report_duplicate",
+            details=f"Relatório '{source.title}' copiado para '{copy.title}' (id={copy.id}).",
+            status_code=201,
+            ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+        )
+        return Response(
+            self.get_serializer(copy, context={"request": request}).data,
+            status=201,
+        )
+
 
 class DashboardCanvasViewSet(viewsets.ModelViewSet):
     serializer_class = DashboardCanvasSerializer
@@ -709,6 +889,45 @@ class DashboardCanvasViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, pk=None):
+        """Clones a DashboardCanvas and all of its items into a new dashboard."""
+        source = self.get_object()
+        new_title = str(request.data.get("title") or f"{source.title} (Cópia)").strip()[:160]
+        copy = DashboardCanvas.objects.create(
+            user=request.user,
+            title=new_title,
+            description=source.description,
+            icon_name=source.icon_name,
+            category=source.category,
+        )
+        for item in source.items.all():
+            DashboardCanvasItem.objects.create(
+                dashboard=copy,
+                item_id=item.item_id,
+                title=item.title,
+                table_name=item.table_name,
+                perspective_config=item.perspective_config,
+                x=item.x,
+                y=item.y,
+                w=item.w,
+                h=item.h,
+            )
+        AuditLog.objects.create(
+            user=request.user,
+            user_email=request.user.email,
+            method="POST",
+            path=f"/api/dashboards/{source.id}/duplicate/",
+            event_type="dashboard_duplicate",
+            details=f"Dashboard '{source.title}' copiado para '{copy.title}' (id={copy.id}).",
+            status_code=201,
+            ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+        )
+        return Response(
+            self.get_serializer(copy, context={"request": request}).data,
+            status=201,
+        )
 
     @action(
         detail=True,
@@ -822,7 +1041,14 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 ).count(),
                 "sql_errors": qs.filter(event_type="sql_error").count(),
                 "visual_errors": qs.filter(event_type="visual_error").count(),
-                "malicious_attempts": qs.filter(event_type="malicious_sql").count(),
+                "notebook_errors": qs.filter(event_type="notebook_error").count(),
+                "total_errors": qs.filter(
+                    event_type__in=["sql_error", "visual_error", "notebook_error"]
+                ).count(),
+                "malicious_attempts": qs.filter(
+                    event_type__in=["malicious_sql", "malicious_notebook", "malicious_upload", "unauthorized_access"]
+                ).count(),
+                "pending_users": User.objects.filter(is_active=False).count(),
                 "total_events": qs.count(),
                 "by_method": by_method,
             }
@@ -981,6 +1207,52 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 }
             )
 
+        notebooks_detailed = []
+        for nb in NotebookDocument.objects.filter(user=target):
+            nb_json = nb.nbformat_json if isinstance(nb.nbformat_json, dict) else {}
+            raw_cells = nb_json.get("cells") if isinstance(nb_json.get("cells"), list) else []
+            code_cells = [c for c in raw_cells if isinstance(c, dict) and c.get("cell_type") == "code"]
+            md_cells = [c for c in raw_cells if isinstance(c, dict) and c.get("cell_type") == "markdown"]
+            elements = [
+                {
+                    "title": f"Célula {idx + 1} ({c.get('cell_type', 'code')})",
+                    "element_type": str(c.get("cell_type", "code")),
+                    "source_label": f"Kernel {nb.kernel.upper()}",
+                    "table_name": f"notebook:{nb.id}",
+                    "plugins": [nb.kernel],
+                }
+                for idx, c in enumerate(raw_cells[:25])
+                if isinstance(c, dict)
+            ]
+            notebooks_detailed.append(
+                {
+                    "id": nb.id,
+                    "title": nb.title,
+                    "kernel": nb.kernel,
+                    "description": nb.description,
+                    "created_at": nb.created_at,
+                    "updated_at": nb.updated_at,
+                    "elements_count": len(raw_cells),
+                    "code_cells_count": len(code_cells),
+                    "markdown_cells_count": len(md_cells),
+                    "data_sources": [
+                        {
+                            "table_name": f"notebook:{nb.id}",
+                            "source_label": f"Notebook {nb.kernel.upper()}",
+                        }
+                    ],
+                    "elements": elements,
+                }
+            )
+
+        malicious_types = [
+            "malicious_sql",
+            "malicious_notebook",
+            "malicious_upload",
+            "unauthorized_access",
+        ]
+        error_types = ["sql_error", "visual_error", "notebook_error"]
+
         return Response(
             {
                 "user": {
@@ -994,22 +1266,22 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 "session_stats": {
                     "total_actions": logs.count(),
                     "sql_queries_count": logs.filter(event_type="sql_query").count(),
-                    "malicious_count": logs.filter(event_type="malicious_sql").count(),
-                    "errors_count": logs.filter(
-                        event_type__in=["sql_error", "visual_error"]
-                    ).count(),
+                    "malicious_count": logs.filter(event_type__in=malicious_types).count(),
+                    "errors_count": logs.filter(event_type__in=error_types).count(),
+                    "notebooks_count": len(notebooks_detailed),
                 },
                 "sql_queries": AuditLogSerializer(
                     logs.filter(event_type="sql_query")[:30], many=True
                 ).data,
                 "malicious_attempts": AuditLogSerializer(
-                    logs.filter(event_type="malicious_sql")[:30], many=True
+                    logs.filter(event_type__in=malicious_types)[:50], many=True
                 ).data,
                 "pages_accessed": AuditLogSerializer(
                     logs.filter(method="GET")[:30], many=True
                 ).data,
                 "reports_created": reports_detailed,
                 "dashboards_created": dashboards_detailed,
+                "notebooks_created": notebooks_detailed,
             }
         )
 
@@ -1222,7 +1494,14 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 ).count(),
                 "sql_errors": qs.filter(event_type="sql_error").count(),
                 "visual_errors": qs.filter(event_type="visual_error").count(),
-                "malicious_attempts": qs.filter(event_type="malicious_sql").count(),
+                "notebook_errors": qs.filter(event_type="notebook_error").count(),
+                "total_errors": qs.filter(
+                    event_type__in=["sql_error", "visual_error", "notebook_error"]
+                ).count(),
+                "malicious_attempts": qs.filter(
+                    event_type__in=["malicious_sql", "malicious_notebook", "malicious_upload", "unauthorized_access"]
+                ).count(),
+                "pending_users": User.objects.filter(is_active=False).count(),
                 "total_events": qs.count(),
                 "by_method": by_method,
             }
@@ -1381,6 +1660,52 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 }
             )
 
+        notebooks_detailed = []
+        for nb in NotebookDocument.objects.filter(user=target):
+            nb_json = nb.nbformat_json if isinstance(nb.nbformat_json, dict) else {}
+            raw_cells = nb_json.get("cells") if isinstance(nb_json.get("cells"), list) else []
+            code_cells = [c for c in raw_cells if isinstance(c, dict) and c.get("cell_type") == "code"]
+            md_cells = [c for c in raw_cells if isinstance(c, dict) and c.get("cell_type") == "markdown"]
+            elements = [
+                {
+                    "title": f"Célula {idx + 1} ({c.get('cell_type', 'code')})",
+                    "element_type": str(c.get("cell_type", "code")),
+                    "source_label": f"Kernel {nb.kernel.upper()}",
+                    "table_name": f"notebook:{nb.id}",
+                    "plugins": [nb.kernel],
+                }
+                for idx, c in enumerate(raw_cells[:25])
+                if isinstance(c, dict)
+            ]
+            notebooks_detailed.append(
+                {
+                    "id": nb.id,
+                    "title": nb.title,
+                    "kernel": nb.kernel,
+                    "description": nb.description,
+                    "created_at": nb.created_at,
+                    "updated_at": nb.updated_at,
+                    "elements_count": len(raw_cells),
+                    "code_cells_count": len(code_cells),
+                    "markdown_cells_count": len(md_cells),
+                    "data_sources": [
+                        {
+                            "table_name": f"notebook:{nb.id}",
+                            "source_label": f"Notebook {nb.kernel.upper()}",
+                        }
+                    ],
+                    "elements": elements,
+                }
+            )
+
+        malicious_types = [
+            "malicious_sql",
+            "malicious_notebook",
+            "malicious_upload",
+            "unauthorized_access",
+        ]
+        error_types = ["sql_error", "visual_error", "notebook_error"]
+
         return Response(
             {
                 "user": {
@@ -1394,22 +1719,22 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 "session_stats": {
                     "total_actions": logs.count(),
                     "sql_queries_count": logs.filter(event_type="sql_query").count(),
-                    "malicious_count": logs.filter(event_type="malicious_sql").count(),
-                    "errors_count": logs.filter(
-                        event_type__in=["sql_error", "visual_error"]
-                    ).count(),
+                    "malicious_count": logs.filter(event_type__in=malicious_types).count(),
+                    "errors_count": logs.filter(event_type__in=error_types).count(),
+                    "notebooks_count": len(notebooks_detailed),
                 },
                 "sql_queries": AuditLogSerializer(
                     logs.filter(event_type="sql_query")[:30], many=True
                 ).data,
                 "malicious_attempts": AuditLogSerializer(
-                    logs.filter(event_type="malicious_sql")[:30], many=True
+                    logs.filter(event_type__in=malicious_types)[:50], many=True
                 ).data,
                 "pages_accessed": AuditLogSerializer(
                     logs.filter(method="GET")[:30], many=True
                 ).data,
                 "reports_created": reports_detailed,
                 "dashboards_created": dashboards_detailed,
+                "notebooks_created": notebooks_detailed,
             }
         )
 
@@ -1498,6 +1823,35 @@ class ReportViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, pk=None):
+        """Clones a Report and all of its tabs into a new Report owned by the user."""
+        source = self.get_object()
+        new_title = str(request.data.get("title") or f"{source.title} (Cópia)").strip()[:160]
+        copy = Report.objects.create(user=request.user, title=new_title)
+        for tab in source.tabs.all():
+            ReportTab.objects.create(
+                report=copy,
+                title=tab.title,
+                table_name=tab.table_name,
+                perspective_config=tab.perspective_config,
+                order=tab.order,
+            )
+        AuditLog.objects.create(
+            user=request.user,
+            user_email=request.user.email,
+            method="POST",
+            path=f"/api/reports/{source.id}/duplicate/",
+            event_type="report_duplicate",
+            details=f"Relatório '{source.title}' copiado para '{copy.title}' (id={copy.id}).",
+            status_code=201,
+            ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+        )
+        return Response(
+            self.get_serializer(copy, context={"request": request}).data,
+            status=201,
+        )
+
 
 class DashboardCanvasViewSet(viewsets.ModelViewSet):
     serializer_class = DashboardCanvasSerializer
@@ -1531,6 +1885,45 @@ class DashboardCanvasViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, pk=None):
+        """Clones a DashboardCanvas and all of its items into a new dashboard."""
+        source = self.get_object()
+        new_title = str(request.data.get("title") or f"{source.title} (Cópia)").strip()[:160]
+        copy = DashboardCanvas.objects.create(
+            user=request.user,
+            title=new_title,
+            description=source.description,
+            icon_name=source.icon_name,
+            category=source.category,
+        )
+        for item in source.items.all():
+            DashboardCanvasItem.objects.create(
+                dashboard=copy,
+                item_id=item.item_id,
+                title=item.title,
+                table_name=item.table_name,
+                perspective_config=item.perspective_config,
+                x=item.x,
+                y=item.y,
+                w=item.w,
+                h=item.h,
+            )
+        AuditLog.objects.create(
+            user=request.user,
+            user_email=request.user.email,
+            method="POST",
+            path=f"/api/dashboards/{source.id}/duplicate/",
+            event_type="dashboard_duplicate",
+            details=f"Dashboard '{source.title}' copiado para '{copy.title}' (id={copy.id}).",
+            status_code=201,
+            ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+        )
+        return Response(
+            self.get_serializer(copy, context={"request": request}).data,
+            status=201,
+        )
 
     @action(
         detail=True,
@@ -1644,7 +2037,14 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 ).count(),
                 "sql_errors": qs.filter(event_type="sql_error").count(),
                 "visual_errors": qs.filter(event_type="visual_error").count(),
-                "malicious_attempts": qs.filter(event_type="malicious_sql").count(),
+                "notebook_errors": qs.filter(event_type="notebook_error").count(),
+                "total_errors": qs.filter(
+                    event_type__in=["sql_error", "visual_error", "notebook_error"]
+                ).count(),
+                "malicious_attempts": qs.filter(
+                    event_type__in=["malicious_sql", "malicious_notebook", "malicious_upload", "unauthorized_access"]
+                ).count(),
+                "pending_users": User.objects.filter(is_active=False).count(),
                 "total_events": qs.count(),
                 "by_method": by_method,
             }
@@ -1803,6 +2203,52 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 }
             )
 
+        notebooks_detailed = []
+        for nb in NotebookDocument.objects.filter(user=target):
+            nb_json = nb.nbformat_json if isinstance(nb.nbformat_json, dict) else {}
+            raw_cells = nb_json.get("cells") if isinstance(nb_json.get("cells"), list) else []
+            code_cells = [c for c in raw_cells if isinstance(c, dict) and c.get("cell_type") == "code"]
+            md_cells = [c for c in raw_cells if isinstance(c, dict) and c.get("cell_type") == "markdown"]
+            elements = [
+                {
+                    "title": f"Célula {idx + 1} ({c.get('cell_type', 'code')})",
+                    "element_type": str(c.get("cell_type", "code")),
+                    "source_label": f"Kernel {nb.kernel.upper()}",
+                    "table_name": f"notebook:{nb.id}",
+                    "plugins": [nb.kernel],
+                }
+                for idx, c in enumerate(raw_cells[:25])
+                if isinstance(c, dict)
+            ]
+            notebooks_detailed.append(
+                {
+                    "id": nb.id,
+                    "title": nb.title,
+                    "kernel": nb.kernel,
+                    "description": nb.description,
+                    "created_at": nb.created_at,
+                    "updated_at": nb.updated_at,
+                    "elements_count": len(raw_cells),
+                    "code_cells_count": len(code_cells),
+                    "markdown_cells_count": len(md_cells),
+                    "data_sources": [
+                        {
+                            "table_name": f"notebook:{nb.id}",
+                            "source_label": f"Notebook {nb.kernel.upper()}",
+                        }
+                    ],
+                    "elements": elements,
+                }
+            )
+
+        malicious_types = [
+            "malicious_sql",
+            "malicious_notebook",
+            "malicious_upload",
+            "unauthorized_access",
+        ]
+        error_types = ["sql_error", "visual_error", "notebook_error"]
+
         return Response(
             {
                 "user": {
@@ -1816,22 +2262,22 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 "session_stats": {
                     "total_actions": logs.count(),
                     "sql_queries_count": logs.filter(event_type="sql_query").count(),
-                    "malicious_count": logs.filter(event_type="malicious_sql").count(),
-                    "errors_count": logs.filter(
-                        event_type__in=["sql_error", "visual_error"]
-                    ).count(),
+                    "malicious_count": logs.filter(event_type__in=malicious_types).count(),
+                    "errors_count": logs.filter(event_type__in=error_types).count(),
+                    "notebooks_count": len(notebooks_detailed),
                 },
                 "sql_queries": AuditLogSerializer(
                     logs.filter(event_type="sql_query")[:30], many=True
                 ).data,
                 "malicious_attempts": AuditLogSerializer(
-                    logs.filter(event_type="malicious_sql")[:30], many=True
+                    logs.filter(event_type__in=malicious_types)[:50], many=True
                 ).data,
                 "pages_accessed": AuditLogSerializer(
                     logs.filter(method="GET")[:30], many=True
                 ).data,
                 "reports_created": reports_detailed,
                 "dashboards_created": dashboards_detailed,
+                "notebooks_created": notebooks_detailed,
             }
         )
 
@@ -2090,6 +2536,106 @@ class RepositoryNodeViewSet(viewsets.ModelViewSet):
         node.refresh_from_db()
         return Response(self.get_serializer(node).data)
 
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, pk=None):
+        """Duplicates a repository node (and deep-clones Report, Dashboard, or Notebook)."""
+        import copy as _copy
+
+        node = self.get_object()
+        if node.node_type == "folder":
+            return Response(
+                {"detail": "Duplicação direta de pastas não é suportada."},
+                status=400,
+            )
+
+        new_name = str(request.data.get("name") or f"{node.name} (Cópia)").strip()[:180]
+        new_resource_id = node.resource_id
+        new_meta = _copy.deepcopy(node.metadata if isinstance(node.metadata, dict) else {})
+
+        if node.node_type == "report" and node.resource_id:
+            try:
+                src = Report.objects.prefetch_related("tabs").get(id=node.resource_id)
+                cloned = Report.objects.create(user=request.user, title=new_name[:160])
+                for tab in src.tabs.all():
+                    ReportTab.objects.create(
+                        report=cloned,
+                        title=tab.title,
+                        table_name=tab.table_name,
+                        perspective_config=tab.perspective_config,
+                        order=tab.order,
+                    )
+                new_resource_id = cloned.id
+            except Report.DoesNotExist:
+                pass
+        elif node.node_type == "dashboard" and node.resource_id:
+            try:
+                src = DashboardCanvas.objects.prefetch_related("items").get(id=node.resource_id)
+                cloned = DashboardCanvas.objects.create(
+                    user=request.user,
+                    title=new_name[:160],
+                    description=src.description,
+                    icon_name=src.icon_name,
+                    category=src.category,
+                )
+                for item in src.items.all():
+                    DashboardCanvasItem.objects.create(
+                        dashboard=cloned,
+                        item_id=item.item_id,
+                        title=item.title,
+                        table_name=item.table_name,
+                        perspective_config=item.perspective_config,
+                        x=item.x,
+                        y=item.y,
+                        w=item.w,
+                        h=item.h,
+                    )
+                new_resource_id = cloned.id
+            except DashboardCanvas.DoesNotExist:
+                pass
+        elif node.node_type == "notebook" and node.resource_id:
+            try:
+                src = NotebookDocument.objects.get(id=node.resource_id)
+                cloned = NotebookDocument.objects.create(
+                    user=request.user,
+                    title=new_name[:180],
+                    description=src.description,
+                    kernel=src.kernel,
+                    nbformat_json=_copy.deepcopy(
+                        src.nbformat_json if isinstance(src.nbformat_json, dict) else {}
+                    ),
+                )
+                new_resource_id = cloned.id
+            except NotebookDocument.DoesNotExist:
+                pass
+
+        parent = node.get_parent()
+        node_kwargs = {
+            "owner": node.owner,
+            "name": new_name,
+            "node_type": node.node_type,
+            "description": node.description,
+            "icon": node.icon,
+            "color": node.color,
+            "resource_id": new_resource_id,
+            "metadata": new_meta,
+        }
+        dup_node = (
+            parent.add_child(**node_kwargs)
+            if parent is not None
+            else RepositoryNode.add_root(**node_kwargs)
+        )
+        AuditLog.objects.create(
+            user=request.user,
+            user_email=request.user.email,
+            method="POST",
+            path=f"/api/repository-nodes/{node.id}/duplicate/",
+            event_type=f"{node.node_type}_duplicate",
+            details=f"Item '{node.name}' duplicado para '{dup_node.name}' no repositório.",
+            status_code=201,
+            ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+        )
+        return Response(self.get_serializer(dup_node).data, status=201)
+
     @action(detail=False, methods=["get"])
     def owners(self, request):
         if not self._is_admin(request.user):
@@ -2177,6 +2723,18 @@ class RepositoryNodeViewSet(viewsets.ModelViewSet):
                 "name": m.name,
                 "metadata": {"category": m.category, "engine": m.engine},
             })
+        for nb in by_user(NotebookDocument.objects.all())[:100]:
+            nb_json = nb.nbformat_json if isinstance(nb.nbformat_json, dict) else {}
+            cells = nb_json.get("cells")
+            items.append({
+                "node_type": "notebook",
+                "resource_id": nb.id,
+                "name": nb.title,
+                "metadata": {
+                    "kernel": nb.kernel,
+                    "cells_count": len(cells) if isinstance(cells, list) else 0,
+                },
+            })
         return Response(items)
 
     @action(detail=False, methods=["post"])
@@ -2192,6 +2750,7 @@ class RepositoryNodeViewSet(viewsets.ModelViewSet):
             "inflation": "Inflação MV",
             "statistical": "Análises Estatísticas",
             "methodology": "Metodologias",
+            "notebook": "Notebooks",
         }
         existing_links = set(
             RepositoryNode.objects.filter(owner=user)
@@ -2377,3 +2936,455 @@ class DataSyncJobViewSet(viewsets.ModelViewSet):
                 "log": DataSyncRunLogSerializer(log).data,
             }
         )
+
+
+def _normalize_nbformat(raw_nb: dict | None, kernel: str = "python") -> dict:
+    """Normalizes any nbformat JSON dict into a valid nbformat v4.5 structure."""
+    nb = dict(raw_nb) if isinstance(raw_nb, dict) else {}
+    raw_cells = nb.get("cells")
+    cells = []
+    if isinstance(raw_cells, list):
+        for idx, c in enumerate(raw_cells):
+            if not isinstance(c, dict):
+                continue
+            cell_type = c.get("cell_type", "code")
+            if cell_type not in {"code", "markdown", "raw"}:
+                cell_type = "code"
+            source = c.get("source", "")
+            if isinstance(source, list):
+                source = "".join(str(line) for line in source)
+            elif not isinstance(source, str):
+                source = str(source)
+            cell_obj = {
+                "id": str(c.get("id") or f"cell-{idx + 1}"),
+                "cell_type": cell_type,
+                "metadata": c.get("metadata") if isinstance(c.get("metadata"), dict) else {},
+                "source": source,
+            }
+            if cell_type == "code":
+                cell_obj["execution_count"] = c.get("execution_count")
+                cell_obj["outputs"] = (
+                    c.get("outputs") if isinstance(c.get("outputs"), list) else []
+                )
+            cells.append(cell_obj)
+
+    if not cells:
+        starter_code = (
+            "# Exemplo em Python — acesso direto ao Data Lake\n"
+            "print('Tabelas disponíveis:', list_tables())\n"
+            if kernel == "python"
+            else "# Exemplo em R\nx <- rnorm(100)\nsummary(x)\nhist(x, col = '#6366f1', main = 'Distribuição Normal')\n"
+        )
+        cells = [
+            {
+                "id": "cell-1",
+                "cell_type": "markdown",
+                "metadata": {},
+                "source": "# Novo Notebook Analítico\nUse **Shift+Enter** ou o botão **Executar** para rodar cada célula.",
+            },
+            {
+                "id": "cell-2",
+                "cell_type": "code",
+                "metadata": {},
+                "execution_count": None,
+                "source": starter_code,
+                "outputs": [],
+            },
+        ]
+
+    kernelspec = (
+        {"display_name": "R", "language": "R", "name": "ir"}
+        if kernel == "r"
+        else {"display_name": "Python 3", "language": "python", "name": "python3"}
+    )
+    meta = dict(nb.get("metadata") or {})
+    meta.setdefault("kernelspec", kernelspec)
+    meta.setdefault(
+        "language_info",
+        {"name": "R" if kernel == "r" else "python"},
+    )
+    return {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": meta,
+        "cells": cells,
+    }
+
+
+def _detect_kernel_from_nb(raw_nb: dict) -> str:
+    meta = raw_nb.get("metadata") if isinstance(raw_nb, dict) else {}
+    if not isinstance(meta, dict):
+        return "python"
+    ks = meta.get("kernelspec") if isinstance(meta.get("kernelspec"), dict) else {}
+    lang_info = (
+        meta.get("language_info") if isinstance(meta.get("language_info"), dict) else {}
+    )
+    lang = str(ks.get("language") or lang_info.get("name") or ks.get("name") or "").lower()
+    if lang in {"r", "ir"}:
+        return "r"
+    return "python"
+
+
+class NotebookDocumentViewSet(viewsets.ModelViewSet):
+    """CRUD + .ipynb import/export for JupyterLab-style analytical notebooks."""
+
+    serializer_class = NotebookDocumentSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ["title", "description", "kernel"]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = NotebookDocument.objects.select_related("user")
+        if user.is_superuser or user.role == User.Role.ADMIN:
+            return qs
+        return qs.filter(user=user)
+
+    def perform_create(self, serializer):
+        kernel = serializer.validated_data.get("kernel", "python")
+        raw_nb = serializer.validated_data.get("nbformat_json")
+        normalized = _normalize_nbformat(raw_nb, kernel=kernel)
+        serializer.save(user=self.request.user, nbformat_json=normalized)
+
+    def perform_update(self, serializer):
+        kernel = serializer.validated_data.get(
+            "kernel", serializer.instance.kernel
+        )
+        raw_nb = serializer.validated_data.get("nbformat_json")
+        if raw_nb is not None:
+            serializer.save(nbformat_json=_normalize_nbformat(raw_nb, kernel=kernel))
+        else:
+            serializer.save()
+
+    @action(detail=False, methods=["post"])
+    def import_ipynb(self, request):
+        """Imports a standard .ipynb JSON payload or uploaded file."""
+        import json as _json
+
+        raw_nb = None
+        filename = str(request.data.get("filename") or request.data.get("title") or "").strip()
+
+        if "file" in request.FILES:
+            uploaded = request.FILES["file"]
+            if not filename:
+                filename = uploaded.name
+            if uploaded.size > 10 * 1024 * 1024:
+                AuditLog.objects.create(
+                    user=request.user,
+                    method="POST",
+                    path="/api/notebooks/import_ipynb/",
+                    event_type="malicious_upload",
+                    details=f"Upload .ipynb excedeu 10 MB: {filename} ({uploaded.size} bytes)",
+                    status_code=400,
+                )
+                return Response(
+                    {"detail": "O arquivo .ipynb excede o limite máximo de 10 MB."},
+                    status=400,
+                )
+            try:
+                raw_nb = _json.loads(uploaded.read().decode("utf-8"))
+            except Exception as exc:
+                AuditLog.objects.create(
+                    user=request.user,
+                    method="POST",
+                    path="/api/notebooks/import_ipynb/",
+                    event_type="malicious_upload",
+                    details=f"Arquivo .ipynb malformado: {filename} | {exc}",
+                    status_code=400,
+                )
+                return Response(
+                    {"detail": f"Arquivo .ipynb inválido: {exc}"}, status=400
+                )
+        else:
+            payload = request.data.get("nbformat_json") or request.data.get("content")
+            if isinstance(payload, str):
+                try:
+                    raw_nb = _json.loads(payload)
+                except Exception as exc:
+                    return Response(
+                        {"detail": f"JSON .ipynb inválido: {exc}"}, status=400
+                    )
+            elif isinstance(payload, dict):
+                raw_nb = payload
+
+        if not isinstance(raw_nb, dict) or not isinstance(raw_nb.get("cells"), list):
+            return Response(
+                {"detail": "O arquivo .ipynb precisa conter um objeto JSON válido com 'cells'."},
+                status=400,
+            )
+
+        detected_kernel = request.data.get("kernel") or _detect_kernel_from_nb(raw_nb)
+        if detected_kernel not in {"python", "r"}:
+            detected_kernel = "python"
+
+        title = filename.rsplit(".", 1)[0] if filename.lower().endswith(".ipynb") else filename
+        if not title:
+            title = "Notebook Importado"
+
+        normalized = _normalize_nbformat(raw_nb, kernel=detected_kernel)
+        doc = NotebookDocument.objects.create(
+            user=request.user,
+            title=title[:180],
+            description=str(request.data.get("description") or ""),
+            kernel=detected_kernel,
+            nbformat_json=normalized,
+        )
+        return Response(self.get_serializer(doc).data, status=201)
+
+    @action(detail=True, methods=["get"])
+    def export_ipynb(self, request, pk=None):
+        """Returns the clean nbformat v4.5 JSON ready for .ipynb download."""
+        doc = self.get_object()
+        normalized = _normalize_nbformat(doc.nbformat_json, kernel=doc.kernel)
+        # Convert cell sources to nbformat line-array convention for broad Jupyter compatibility
+        export_nb = {
+            "nbformat": 4,
+            "nbformat_minor": 5,
+            "metadata": normalized.get("metadata", {}),
+            "cells": [],
+        }
+        for c in normalized.get("cells", []):
+            cell_copy = dict(c)
+            src = cell_copy.get("source", "")
+            if isinstance(src, str):
+                cell_copy["source"] = src.splitlines(keepends=True) if src else []
+            export_nb["cells"].append(cell_copy)
+        return Response(export_nb)
+
+    @action(detail=True, methods=["post"])
+    def export_dashboard(self, request, pk=None):
+        """Exports selected notebook cells as a DashboardCanvas with custom widget
+        names and editable grid layout (analogous to Report Builder / Canvas).
+        """
+        doc = self.get_object()
+        normalized = _normalize_nbformat(doc.nbformat_json, kernel=doc.kernel)
+        cells_by_id = {str(c.get("id")): c for c in normalized.get("cells", [])}
+
+        title = (request.data.get("title") or f"{doc.title} (Dashboard)").strip()[:160]
+        description = str(request.data.get("description") or doc.description or "").strip()
+        category = str(request.data.get("category") or "geral").strip()[:64]
+        layout_items = request.data.get("layout_items")
+        if not isinstance(layout_items, list) or not layout_items:
+            return Response(
+                {"detail": "Informe ao menos um widget em 'layout_items'."},
+                status=400,
+            )
+
+        dashboard = DashboardCanvas.objects.create(
+            user=request.user,
+            title=title,
+            description=description,
+            category=category,
+            icon_name="science",
+        )
+
+        created_items = []
+        metadata_changed = False
+        for idx, entry in enumerate(layout_items):
+            if not isinstance(entry, dict) or entry.get("included", True) is False:
+                continue
+            cell_id = str(entry.get("cell_id") or "")
+            cell = cells_by_id.get(cell_id)
+            if not cell:
+                continue
+
+            widget_title = str(entry.get("title") or f"Widget {idx + 1}").strip()[:160]
+            cell_meta = cell.setdefault("metadata", {})
+            if isinstance(cell_meta, dict) and cell_meta.get("widget_title") != widget_title:
+                cell_meta["widget_title"] = widget_title
+                metadata_changed = True
+
+            cell_type = cell.get("cell_type", "code")
+            cfg = (
+                {
+                    "type": "notebook_markdown",
+                    "notebook_id": doc.id,
+                    "cell_id": cell_id,
+                    "kernel": doc.kernel,
+                    "markdown": cell.get("source", ""),
+                }
+                if cell_type == "markdown"
+                else {
+                    "type": "notebook_output",
+                    "notebook_id": doc.id,
+                    "cell_id": cell_id,
+                    "kernel": doc.kernel,
+                    "source": cell.get("source", ""),
+                    "outputs": cell.get("outputs", []),
+                }
+            )
+            item = DashboardCanvasItem.objects.create(
+                dashboard=dashboard,
+                item_id=f"nb-{cell_id[:48]}-{idx + 1}",
+                title=widget_title,
+                table_name=f"notebook_{doc.id}",
+                perspective_config=cfg,
+                x=max(0, min(11, int(entry.get("x") or 0))),
+                y=max(0, int(entry.get("y") or 0)),
+                w=max(1, min(12, int(entry.get("w") or 6))),
+                h=max(1, min(12, int(entry.get("h") or 4))),
+            )
+            created_items.append(item)
+
+        if not created_items:
+            dashboard.delete()
+            return Response(
+                {"detail": "Nenhum widget válido selecionado para exportação."},
+                status=400,
+            )
+
+        if metadata_changed:
+            doc.nbformat_json = normalized
+            doc.save(update_fields=["nbformat_json", "updated_at"])
+
+        return Response(
+            DashboardCanvasSerializer(dashboard, context={"request": request}).data,
+            status=201,
+        )
+
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, pk=None):
+        """Clones a NotebookDocument (nbformat JSON and metadata) into a new notebook."""
+        import copy as _copy
+
+        source = self.get_object()
+        new_title = str(request.data.get("title") or f"{source.title} (Cópia)").strip()[:180]
+        cloned_nb = _copy.deepcopy(
+            source.nbformat_json if isinstance(source.nbformat_json, dict) else {}
+        )
+        copy_doc = NotebookDocument.objects.create(
+            user=request.user,
+            title=new_title,
+            description=source.description,
+            kernel=source.kernel,
+            nbformat_json=cloned_nb,
+        )
+        AuditLog.objects.create(
+            user=request.user,
+            user_email=request.user.email,
+            method="POST",
+            path=f"/api/notebooks/{source.id}/duplicate/",
+            event_type="notebook_duplicate",
+            details=f"Notebook '{source.title}' copiado para '{copy_doc.title}' (id={copy_doc.id}).",
+            status_code=201,
+            ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+        )
+        return Response(
+            self.get_serializer(copy_doc, context={"request": request}).data,
+            status=201,
+        )
+
+    @action(detail=True, methods=["get", "post"], url_path="files")
+    def workspace_files(self, request, pk=None):
+        """Lists or uploads local data files in this user's isolated notebook workspace."""
+        import os
+        import re
+
+        ALLOWED_EXTS = {
+            ".csv", ".tsv", ".txt", ".json", ".xlsx", ".xls",
+            ".parquet", ".feather", ".rds", ".rdata",
+        }
+        MAX_BYTES = 25 * 1024 * 1024  # 25 MB
+
+        doc = self.get_object()
+        owner = request.user
+
+        if request.method == "GET":
+            qs = NotebookWorkspaceFile.objects.filter(notebook=doc, user=owner)
+            return Response(NotebookWorkspaceFileSerializer(qs, many=True).data)
+
+        uploaded = request.FILES.get("file")
+        if not uploaded:
+            return Response({"detail": "Envie um arquivo no campo 'file'."}, status=400)
+
+        raw_name = os.path.basename(uploaded.name or "")
+        safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", raw_name)[:120]
+        _, ext = os.path.splitext(safe_name.lower())
+        if not safe_name or ext not in ALLOWED_EXTS:
+            AuditLog.objects.create(
+                user=owner,
+                user_email=owner.email,
+                method="POST",
+                path=f"/api/notebooks/{doc.id}/files/",
+                event_type="malicious_upload",
+                details=f"Extensão não permitida no workspace do notebook: {raw_name}",
+                status_code=400,
+                ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+            )
+            return Response(
+                {
+                    "detail": (
+                        f"Extensão '{ext or '?'}' não permitida. Use: "
+                        + ", ".join(sorted(ALLOWED_EXTS))
+                    )
+                },
+                status=400,
+            )
+
+        if uploaded.size > MAX_BYTES:
+            return Response(
+                {"detail": "O arquivo excede o limite máximo de 25 MB."},
+                status=400,
+            )
+
+        existing = NotebookWorkspaceFile.objects.filter(
+            notebook=doc, user=owner, filename=safe_name
+        ).first()
+        if existing:
+            existing.file.delete(save=False)
+            existing.file = uploaded
+            existing.content_type = uploaded.content_type or ""
+            existing.size_bytes = uploaded.size
+            existing.save()
+            ws_file = existing
+        else:
+            ws_file = NotebookWorkspaceFile.objects.create(
+                notebook=doc,
+                user=owner,
+                filename=safe_name,
+                content_type=uploaded.content_type or "",
+                size_bytes=uploaded.size,
+                file=uploaded,
+            )
+
+        AuditLog.objects.create(
+            user=owner,
+            user_email=owner.email,
+            method="POST",
+            path=f"/api/notebooks/{doc.id}/files/",
+            event_type="notebook_file_upload",
+            details=f"Arquivo '{safe_name}' ({uploaded.size} bytes) enviado para nb={doc.id}.",
+            status_code=201,
+            ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+        )
+        return Response(
+            NotebookWorkspaceFileSerializer(ws_file).data,
+            status=201,
+        )
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=r"files/(?P<file_id>[0-9]+)",
+    )
+    def delete_workspace_file(self, request, pk=None, file_id=None):
+        """Deletes a file from this user's isolated notebook workspace."""
+        doc = self.get_object()
+        ws_file = NotebookWorkspaceFile.objects.filter(
+            id=file_id, notebook=doc, user=request.user
+        ).first()
+        if not ws_file:
+            return Response({"detail": "Arquivo não encontrado."}, status=404)
+        name = ws_file.filename
+        ws_file.delete()
+        AuditLog.objects.create(
+            user=request.user,
+            user_email=request.user.email,
+            method="DELETE",
+            path=f"/api/notebooks/{doc.id}/files/{file_id}/",
+            event_type="notebook_file_delete",
+            details=f"Arquivo '{name}' removido do workspace do notebook nb={doc.id}.",
+            status_code=200,
+            ip_address=request.META.get("REMOTE_ADDR", "")[:64],
+        )
+        return Response(status=204)
