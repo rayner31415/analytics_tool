@@ -780,7 +780,9 @@ def _run_r_methodology(
     import tempfile
     import pandas as pd
 
-    rscript_bin = shutil.which("Rscript")
+    from views.notebooks.kernel_manager import resolve_rscript_bin
+
+    rscript_bin = resolve_rscript_bin()
     if not rscript_bin:
         raise ValueError("Rscript não encontrado no servidor. Instale o R para executar metodologias em R.")
 

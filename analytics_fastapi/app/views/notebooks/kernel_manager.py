@@ -41,6 +41,18 @@ _SESSION_TTL_SECONDS = 30 * 60
 _MAX_SESSIONS_PER_KERNEL = 64
 
 
+def resolve_rscript_bin() -> str | None:
+    """Resolves the Rscript executable path via RSCRIPT_PATH env var or PATH."""
+    custom = os.getenv("RSCRIPT_PATH", "").strip().strip('"').strip("'")
+    if custom:
+        if os.path.isfile(custom):
+            return custom
+        found = shutil.which(custom)
+        if found:
+            return found
+    return shutil.which("Rscript")
+
+
 def _json_safe_value(val: Any) -> Any:
     """Converts numpy/pandas scalars, timestamps, and NaN/inf to JSON-safe values."""
     if val is None:
@@ -699,34 +711,79 @@ class PythonKernelSession:
                 if not suppress_last_expr and tree.body and isinstance(tree.body[-1], ast.Expr):
                     last_expr_node = tree.body.pop()
 
-                with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
-                    if tree.body:
-                        compiled_body = compile(tree, "<notebook>", "exec")
-                        exec(compiled_body, self.namespace)
+                # Intercept Plotly `fig.show()` / `pio.show(fig)` so it renders inline
+                # inside the notebook cell output instead of opening a browser tab on Windows.
+                _orig_pio_show = None
+                _orig_base_show = None
+                _plotly_patched = False
+                try:
+                    import plotly.basedatatypes as _pbd  # type: ignore
+                    import plotly.io as _pio  # type: ignore
 
-                    if last_expr_node is not None:
-                        expr_ast = ast.Expression(body=last_expr_node.value)
-                        ast.fix_missing_locations(expr_ast)
-                        compiled_expr = compile(expr_ast, "<notebook>", "eval")
-                        result_val = eval(compiled_expr, self.namespace)
-                        if result_val is not None:
-                            bundle = _format_rich_object(result_val)
-                            if getattr(self, "_display_mode", "plain") == "latex":
-                                latex_md = object_to_latex_markdown(result_val)
-                                if latex_md:
-                                    bundle = {
-                                        **bundle,
-                                        "text/markdown": latex_md,
-                                    }
-                            if bundle:
-                                outputs.append(
-                                    {
-                                        "output_type": "execute_result",
-                                        "execution_count": exec_count,
-                                        "data": bundle,
-                                        "metadata": {},
-                                    }
-                                )
+                    _orig_pio_show = _pio.show
+                    _orig_base_show = _pbd.BaseFigure.show
+
+                    def _inline_pio_show(fig: Any, *a: Any, **kw: Any) -> None:
+                        b = _format_rich_object(fig)
+                        if b:
+                            outputs.append(
+                                {
+                                    "output_type": "display_data",
+                                    "data": b,
+                                    "metadata": {},
+                                }
+                            )
+
+                    def _inline_fig_show(self_fig: Any, *a: Any, **kw: Any) -> None:
+                        _inline_pio_show(self_fig, *a, **kw)
+
+                    _pio.show = _inline_pio_show
+                    _pbd.BaseFigure.show = _inline_fig_show
+                    _plotly_patched = True
+                except Exception:
+                    pass
+
+                try:
+                    with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                        if tree.body:
+                            compiled_body = compile(tree, "<notebook>", "exec")
+                            exec(compiled_body, self.namespace)
+
+                        if last_expr_node is not None:
+                            expr_ast = ast.Expression(body=last_expr_node.value)
+                            ast.fix_missing_locations(expr_ast)
+                            compiled_expr = compile(expr_ast, "<notebook>", "eval")
+                            result_val = eval(compiled_expr, self.namespace)
+                            if result_val is not None:
+                                bundle = _format_rich_object(result_val)
+                                if getattr(self, "_display_mode", "plain") == "latex":
+                                    latex_md = object_to_latex_markdown(result_val)
+                                    if latex_md:
+                                        bundle = {
+                                            **bundle,
+                                            "text/markdown": latex_md,
+                                        }
+                                if bundle:
+                                    outputs.append(
+                                        {
+                                            "output_type": "execute_result",
+                                            "execution_count": exec_count,
+                                            "data": bundle,
+                                            "metadata": {},
+                                        }
+                                    )
+                finally:
+                    if _plotly_patched:
+                        try:
+                            import plotly.basedatatypes as _pbd  # type: ignore
+                            import plotly.io as _pio  # type: ignore
+
+                            if _orig_pio_show is not None:
+                                _pio.show = _orig_pio_show
+                            if _orig_base_show is not None:
+                                _pbd.BaseFigure.show = _orig_base_show
+                        except Exception:
+                            pass
 
                 for m_name, m_args in deferred_timing_magics:
                     if m_name == "time":
@@ -983,7 +1040,7 @@ class RKernelSession:
             outputs: list[dict[str, Any]] = []
             audit_events: list[dict[str, Any]] = []
 
-            rscript_bin = shutil.which("Rscript")
+            rscript_bin = resolve_rscript_bin()
             if not rscript_bin:
                 return {
                     "execution_count": exec_count,
@@ -1456,7 +1513,7 @@ class NotebookKernelManager:
                 sess.cleanup()
 
     def available_kernels(self) -> list[dict[str, Any]]:
-        rscript = shutil.which("Rscript")
+        rscript = resolve_rscript_bin()
         r_version = ""
         if rscript:
             try:
@@ -1563,7 +1620,7 @@ class NotebookKernelManager:
             symbols: list[str] = []
             df_cols: dict[str, list[str]] = {}
             if r_sess and os.path.exists(r_sess.rdata_path):
-                rscript = shutil.which("Rscript")
+                rscript = resolve_rscript_bin()
                 if rscript:
                     try:
                         esc = r_sess.rdata_path.replace("\\", "/")
