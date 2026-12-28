@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:sliver_dashboard/sliver_dashboard.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../core/widgets/perspective_viewer_widget.dart';
+import '../../notebooks/models/notebook_models.dart';
+import '../../notebooks/widgets/notebook_output_renderer.dart';
 import 'kpi_canvas_widget.dart';
+import 'carousel_canvas_widget.dart';
 import 'multi_tab_canvas_widget.dart';
 import '../view_models/dashboard_canvas_view_model.dart';
 
@@ -85,7 +89,56 @@ class _DashboardCanvasCardState extends State<DashboardCanvasCard> {
                 ),
                 const Divider(height: 1),
                 Expanded(
-                  child: widget.card.config?['type'] == 'multi_tab'
+                  child: widget.card.config?['type'] == 'notebook_markdown' &&
+                          !editMode
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.all(AppTokens.space12),
+                          child: SelectionArea(
+                            child: GptMarkdown(
+                              (widget.card.config?['markdown'] ?? '').toString(),
+                              useDollarSignsForLatex: true,
+                            ),
+                          ),
+                        )
+                      : widget.card.config?['type'] == 'notebook_output' &&
+                              !editMode
+                          ? SingleChildScrollView(
+                              padding: const EdgeInsets.all(AppTokens.space12),
+                              child: NotebookOutputRenderer(
+                                outputs: ((widget.card.config?['outputs']
+                                            as List?) ??
+                                        const [])
+                                    .whereType<Map>()
+                                    .map(
+                                      (o) => NotebookCellOutput.fromJson(
+                                        Map<String, dynamic>.from(o),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            )
+                          : widget.card.config?['type'] == 'carousel'
+                      ? DashboardGestureExclusion(
+                          child: CarouselCanvasWidget(
+                            key: ValueKey('carousel-${widget.card.id}'),
+                            config: widget.card.config ?? const {},
+                            apiClient: AnalyticsFastApiClient(
+                              authClient: widget.viewModel.authClient,
+                            ),
+                            isEditing: editMode,
+                            isDraggingSidebarTab:
+                                widget.viewModel.isDraggingSidebarTab,
+                            onDropConsumed:
+                                widget.viewModel.markDropConsumedByMultiTab,
+                            onConfigChanged: (updatedCfg) {
+                              widget.viewModel.updateCardConfig(
+                                widget.card.id,
+                                updatedCfg,
+                              );
+                            },
+                          ),
+                        )
+                          : widget.card.config?['type'] == 'multi_tab'
                       ? MultiTabCanvasWidget(
                           key: ValueKey('multitab-${widget.card.id}'),
                           config: widget.card.config ?? const {},
@@ -117,24 +170,37 @@ class _DashboardCanvasCardState extends State<DashboardCanvasCard> {
                             )
                           : editMode
                               ? Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.bar_chart_rounded,
-                                        size: 40,
-                                        color: theme.colorScheme.primary,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        card.title,
-                                        style: theme.textTheme.titleSmall,
-                                      ),
-                                      Text(
-                                        card.tableName,
-                                        style: theme.textTheme.bodySmall,
-                                      ),
-                                    ],
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          card.config?['type'] == 'notebook_markdown'
+                                              ? Icons.notes_rounded
+                                              : card.config?['type'] == 'notebook_output'
+                                                  ? Icons.science_outlined
+                                                  : Icons.bar_chart_rounded,
+                                          size: 32,
+                                          color: theme.colorScheme.primary,
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          card.title,
+                                          style: theme.textTheme.titleSmall,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Text(
+                                          card.tableName,
+                                          style: theme.textTheme.bodySmall,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 )
                               : IgnorePointer(

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../ui/core/layout/app_shell.dart';
 import '../../ui/core/theme/app_tokens.dart';
 import '../../ui/core/widgets/empty_state_view.dart';
+import '../../ui/features/access_profiles/views/access_profiles_view.dart';
 import '../../ui/features/accounts/views/account_detail_view.dart';
 import '../../ui/features/accounts/views/accounts_view.dart';
 import '../../ui/features/auth/views/login_view.dart';
@@ -22,12 +23,11 @@ import '../../ui/features/statistical_lab/views/statistical_lab_view.dart';
 import '../../ui/features/repository_manager/views/repository_manager_view.dart';
 import '../../ui/features/api_sources/views/api_sources_view.dart';
 import '../../ui/features/data_sync/views/data_sync_view.dart';
+import '../../ui/features/notebooks/views/notebook_studio_view.dart';
+import '../../ui/features/forecast/views/lstm_forecast_view.dart';
 import '../../ui/features/server_monitor/views/server_monitor_view.dart';
 import '../../ui/features/visual_analytics/views/visual_analytics_view.dart';
-import '../../ui/features/forms_demo/views/forms_demo_view.dart';
-import '../../ui/features/live_perspective/views/live_perspective_view.dart';
 import '../../ui/features/settings/views/settings_view.dart';
-import '../../ui/features/sql_editor/views/sql_editor_view.dart';
 import '../../ui/features/users/views/user_detail_view.dart';
 import '../../ui/features/users/views/users_view.dart';
 import '../app_dependencies.dart';
@@ -129,24 +129,6 @@ GoRouter createAppRouter(AppDependencies dependencies) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: AppRoutes.sqlEditor,
-                name: 'sql-editor',
-                builder: (context, state) => const SqlEditorView(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.formsDemo,
-                name: 'forms-demo',
-                builder: (context, state) => const FormsDemoView(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
                 path: AppRoutes.admin,
                 name: 'admin',
                 builder: (context, state) => AdminManagementView(
@@ -169,17 +151,6 @@ GoRouter createAppRouter(AppDependencies dependencies) {
                 path: AppRoutes.analyticsExplorer,
                 name: 'analytics-explorer',
                 builder: (context, state) => AnalyticsExplorerView(
-                  authClient: dependencies.coreDjangoClient,
-                ),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.livePerspective,
-                name: 'live-perspective',
-                builder: (context, state) => LivePerspectiveView(
                   authClient: dependencies.coreDjangoClient,
                 ),
               ),
@@ -336,10 +307,47 @@ GoRouter createAppRouter(AppDependencies dependencies) {
           StatefulShellBranch(
             routes: [
               GoRoute(
+                path: AppRoutes.notebooks,
+                name: 'notebooks',
+                builder: (context, state) => NotebookStudioView(
+                  djangoClient: dependencies.coreDjangoClient,
+                  analyticsClient: AnalyticsFastApiClient(
+                    authClient: dependencies.coreDjangoClient,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.forecast,
+                name: 'forecast',
+                builder: (context, state) => LstmForecastView(
+                  authClient: dependencies.coreDjangoClient,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
                 path: AppRoutes.settings,
                 name: 'settings',
                 builder: (context, state) =>
                     SettingsView(viewModel: dependencies.settingsViewModel),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.accessProfiles,
+                name: 'access-profiles',
+                builder: (context, state) => AccessProfilesView(
+                  authClient: dependencies.coreDjangoClient,
+                  initialFilter: state.uri.queryParameters['filter'],
+                ),
               ),
             ],
           ),

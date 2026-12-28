@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/l10n/app_localizations.dart';
@@ -498,7 +499,22 @@ class _RepositoryPickerDialogState extends State<RepositoryPickerDialog> {
             // Body: mini folder tree + directory contents
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Row(
+                      children: [
+                        SizedBox(
+                          width: 210,
+                          child: TreeSkeleton(itemCount: 6),
+                        ),
+                        VerticalDivider(width: 1),
+                        Expanded(
+                          child: ListSkeleton(
+                            itemCount: 5,
+                            leadingCircle: false,
+                            dense: true,
+                          ),
+                        ),
+                      ],
+                    )
                   : Row(
                       children: [
                         // Mini folder tree

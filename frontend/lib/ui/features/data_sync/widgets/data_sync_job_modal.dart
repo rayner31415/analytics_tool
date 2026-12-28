@@ -8,6 +8,8 @@ import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/widgets/app_dropdown_menu.dart';
+import '../../../core/widgets/sql_editor.dart';
+import 'etl_query_params_editor.dart';
 import '../models/data_sync_job.dart';
 
 Future<bool> showDataSyncJobModal(
@@ -50,7 +52,8 @@ class _DataSyncJobModalState extends State<_DataSyncJobModal> {
   late final TextEditingController _portCtrl;
   late final TextEditingController _databaseCtrl;
   late final TextEditingController _usernameCtrl;
-  late final TextEditingController _queryCtrl;
+  String _sourceQuery = '';
+  final List<EtlQueryParam> _queryParams = [];
   final TextEditingController _secretCtrl = TextEditingController();
 
   late ExternalSourceType _sourceType;
@@ -99,7 +102,15 @@ class _DataSyncJobModalState extends State<_DataSyncJobModal> {
     _usernameCtrl = TextEditingController(
       text: (e?.connectionConfig['username'] ?? '').toString(),
     );
-    _queryCtrl = TextEditingController(text: e?.sourceQuery ?? '');
+    _sourceQuery = e?.sourceQuery ?? '';
+    final rawParams = e?.connectionConfig['query_params'];
+    if (rawParams is List) {
+      for (final item in rawParams) {
+        if (item is Map) {
+          _queryParams.add(EtlQueryParam.fromJson(item));
+        }
+      }
+    }
     final existingSaEmail =
         (e?.connectionConfig['service_account_email'] ?? '').toString();
     if (existingSaEmail.isNotEmpty) {
@@ -160,7 +171,6 @@ class _DataSyncJobModalState extends State<_DataSyncJobModal> {
     _portCtrl.dispose();
     _databaseCtrl.dispose();
     _usernameCtrl.dispose();
-    _queryCtrl.dispose();
     _secretCtrl.dispose();
     super.dispose();
   }
@@ -191,7 +201,7 @@ class _DataSyncJobModalState extends State<_DataSyncJobModal> {
       'name': _nameCtrl.text.trim(),
       'source_type': _sourceType.apiValue,
       'target_table': _targetTableCtrl.text.trim(),
-      'source_query': _queryCtrl.text.trim(),
+      'source_query': _sourceQuery.trim(),
       'connection_config': {
         'host': _hostCtrl.text.trim(),
         if (_sourceType != ExternalSourceType.bigquery &&
@@ -203,6 +213,11 @@ class _DataSyncJobModalState extends State<_DataSyncJobModal> {
             _sourceType != ExternalSourceType.demoCsv &&
             _usernameCtrl.text.trim().isNotEmpty)
           'username': _usernameCtrl.text.trim(),
+        if (_queryParams.any((p) => p.name.trim().isNotEmpty))
+          'query_params': _queryParams
+              .where((p) => p.name.trim().isNotEmpty)
+              .map((p) => p.toJson())
+              .toList(),
       },
       if (_secretCtrl.text.trim().isNotEmpty)
         'auth_secret': _secretCtrl.text.trim(),
@@ -242,7 +257,7 @@ class _DataSyncJobModalState extends State<_DataSyncJobModal> {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: SizedBox(
-        width: 640,
+        width: 720,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -631,15 +646,64 @@ class _DataSyncJobModalState extends State<_DataSyncJobModal> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _queryCtrl,
-                        maxLines: 2,
-                        decoration: InputDecoration(
-                          labelText: context.t('Consulta SQL na origem (opcional)'),
-                          hintText: 'SELECT * FROM dataset.vendas_diarias',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
+                      Container(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withValues(alpha: 0.45),
+                          ),
                         ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.code_rounded,
+                                    size: 17,
+                                    color: scheme.primary,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      context.t(
+                                        'Consulta SQL na origem (opcional)',
+                                      ),
+                                      style: theme.textTheme.labelLarge?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    'SQL (CodeMirror)',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Divider(height: 1),
+                            SizedBox(
+                              height: 170,
+                              child: SqlEditor(
+                                value: _sourceQuery,
+                                language: 'sql',
+                                onChanged: (v) => _sourceQuery = v,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      EtlQueryParamsEditor(
+                        params: _queryParams,
+                        sourceType: _sourceType.apiValue,
+                        onChanged: () => setState(() {}),
                       ),
                       const SizedBox(height: 12),
                       Container(

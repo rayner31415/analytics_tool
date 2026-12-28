@@ -379,4 +379,36 @@ POSTGRES_DSN=postgresql://usuario:senha@host:5432/meubanco
 - **Formato Arrow**: implementar `execute_query_arrow` garante que o `PerspectiveViewerWidget` no frontend carregue dezenas de milhares de linhas com alta performance.
 - **Upload temporário de CSV (opcional)**: sobrescreva `load_user_csv(...)` e `clear_user_session(...)` caso queira permitir uploads temporários por usuário nesse motor.
 
+---
+
+## Notebook Studio (Python & R) — Atalhos de Teclado
+
+O editor das células de código utiliza **CodeMirror 6** com atalhos inspirados no **JupyterLab** e no **Visual Studio Code**:
+
+### Modo Comando e Execução (JupyterLab)
+| Atalho | Ação |
+| --- | --- |
+| `Ctrl + Enter` (ou `Cmd + Enter`) | Executa a célula atual |
+| `Esc` | Sai da edição e entra no **Modo Comando** |
+| `Esc` + `A` | Insere uma célula de código **acima** da célula selecionada |
+| `Esc` + `B` | Insere uma célula de código **abaixo** da célula selecionada |
+| `Esc` + `D` | Exclui a célula selecionada |
+
+### Edição de Código (VS Code)
+| Atalho | Ação |
+| --- | --- |
+| `Alt + Arrastar` | Seleção **multi-coluna / retangular** (box selection) |
+| `Ctrl + D` | Seleciona a próxima ocorrência (múltiplos cursores) |
+| `Ctrl + Shift + L` | Seleciona todas as ocorrências do trecho selecionado |
+| `Shift + Alt + ↓` / `↑` | **Duplica a linha** abaixo / acima |
+| `Alt + ↓` / `↑` | **Move a linha** para baixo / cima |
+| `Ctrl + /` | Comenta / descomenta a linha ou seleção |
+| `Ctrl + Shift + K` | Exclui a linha atual |
+| `Ctrl + F` | Localizar e substituir dentro da célula |
+| `Tab` / `Shift + Tab` | Indentar / desindentar |
+| `Ctrl + Space` | Aciona o autocomplete contextual (Python / R / DuckDB) |
+
+> **Dica:** todos os gráficos estáticos gerados em **Python** (Matplotlib/Seaborn) ou **R** (base R/`ggplot2`) exibem o botão **`Baixar PNG`** / **`Baixar JPG`** no canto superior direito. Gráficos **Plotly** possuem download PNG nativo na barra do gráfico.
+
+
 

@@ -53,6 +53,9 @@ class DashboardCanvasViewModel extends ChangeNotifier {
   List<Map<String, Object?>> _reports = const [];
   List<Map<String, Object?>> get reports => _reports;
 
+  List<Map<String, dynamic>> _notebooks = const [];
+  List<Map<String, dynamic>> get notebooks => _notebooks;
+
   final Map<String, CanvasCardData> _cards = {};
   Map<String, CanvasCardData> get cards => _cards;
 
@@ -139,8 +142,13 @@ class DashboardCanvasViewModel extends ChangeNotifier {
         final cfgType = (item['perspective_config'] as Map?)?['type'];
         final isSpecialWidget =
             tableName == 'multi_tab' ||
+            tableName == 'carousel' ||
+            tableName.startsWith('notebook_') ||
             cfgType == 'multi_tab' ||
-            cfgType == 'kpi';
+            cfgType == 'carousel' ||
+            cfgType == 'kpi' ||
+            cfgType == 'notebook_output' ||
+            cfgType == 'notebook_markdown';
         final Object rows = isSpecialWidget
             ? const <Map<String, Object?>>[]
             : await _apiClient.executeQueryArrow(
@@ -234,7 +242,14 @@ class DashboardCanvasViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _reports = await _authClient.getReports();
+      final results = await Future.wait([
+        _authClient.getReports(),
+        _authClient.listNotebooks().catchError((_) => <Map<String, dynamic>>[]),
+      ]);
+      _reports = results[0];
+      _notebooks = results[1]
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
     } catch (e) {
       _error = 'Erro ao carregar relatórios: $e';
     } finally {
@@ -244,17 +259,23 @@ class DashboardCanvasViewModel extends ChangeNotifier {
   }
 
   Future<void> addDroppedTab(Map<String, Object?> tabData) async {
-    debugPrint('Ow doidão...');
     final tableName = tabData['table_name'] as String? ?? '';
     final title = tabData['title'] as String? ?? tableName;
     final config = (tabData['perspective_config'] as Map?)
         ?.cast<String, Object?>();
     if (tableName.isEmpty) return;
 
+    final cfgType = config?['type'];
+    final isNotebookWidget = tableName.startsWith('notebook_') ||
+        cfgType == 'notebook_output' ||
+        cfgType == 'notebook_markdown';
+
     try {
-      final rows = await _apiClient.executeQueryArrow(
-        'SELECT * FROM $tableName LIMIT 100000',
-      );
+      final Object rows = isNotebookWidget
+          ? const <Map<String, Object?>>[]
+          : await _apiClient.executeQueryArrow(
+              'SELECT * FROM $tableName LIMIT 100000',
+            );
       _cardCounter++;
       final hash = Object.hash(
         tableName,
@@ -360,6 +381,47 @@ class DashboardCanvasViewModel extends ChangeNotifier {
         h: 12,
         minW: 4,
         minH: 4,
+        isDraggable: true,
+        isResizable: true,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void addCarouselCard() {
+    _cardCounter++;
+    final hash = Object.hash(
+      'carousel',
+      DateTime.now().microsecondsSinceEpoch,
+      _cardCounter,
+    ).toUnsigned(32).toRadixString(16);
+    final id = 'carousel-$hash-$_cardCounter';
+    _cards[id] = CanvasCardData(
+      id: id,
+      title: 'Carrossel',
+      tableName: 'carousel',
+      rows: const <Map<String, Object?>>[],
+      config: const {
+        'type': 'carousel',
+        'auto_play': false,
+        'interval_seconds': 8,
+        'show_indicators': true,
+        'slides': [
+          {'id': 'slide-1', 'title': 'Slide 1', 'items': []},
+          {'id': 'slide-2', 'title': 'Slide 2', 'items': []},
+        ],
+      },
+    );
+    final idx = _cards.length - 1;
+    dashboardController.addItem(
+      LayoutItem(
+        id: id,
+        x: 0,
+        y: (idx ~/ 2) * 12,
+        w: 24,
+        h: 14,
+        minW: 8,
+        minH: 6,
         isDraggable: true,
         isResizable: true,
       ),

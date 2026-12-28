@@ -1,5 +1,146 @@
 
 window.perspectiveBridge = {
+  _isEChartsPlugin(el) {
+    return Boolean(
+      el &&
+      typeof el.tagName === "string" &&
+      el.tagName.startsWith("PERSPECTIVE-VIEWER-ECHARTS-")
+    );
+  },
+
+  _findEChartsPluginElements(viewer) {
+    if (!viewer) return [];
+    const found = [];
+    const seen = new Set();
+    const visit = (root) => {
+      if (!root || typeof root.querySelectorAll !== "function") return;
+      root.querySelectorAll("*").forEach((el) => {
+        if (this._isEChartsPlugin(el) && !seen.has(el)) {
+          seen.add(el);
+          found.push(el);
+        }
+        if (el.shadowRoot) visit(el.shadowRoot);
+      });
+    };
+    visit(viewer);
+    if (viewer.shadowRoot) visit(viewer.shadowRoot);
+    return found;
+  },
+
+  _enrichSavedConfig(viewer, cfg) {
+    if (!viewer || !cfg || typeof cfg !== "object") return cfg;
+    const plugins = this._findEChartsPluginElements(viewer);
+    if (plugins.length === 0) return cfg;
+
+    const readPluginCfg = (el) => {
+      if (!el) return null;
+      try {
+        if (typeof el.save === "function") {
+          const raw = el.save();
+          if (raw && typeof raw === "object" && typeof raw.then !== "function") {
+            return JSON.parse(JSON.stringify(raw));
+          }
+        }
+        if (el._pluginConfig && typeof el._pluginConfig === "object") {
+          return JSON.parse(JSON.stringify(el._pluginConfig));
+        }
+      } catch (_) {}
+      return null;
+    };
+
+    if (cfg.panels && typeof cfg.panels === "object") {
+      for (const [panelKey, panelCfg] of Object.entries(cfg.panels)) {
+        if (!panelCfg || typeof panelCfg !== "object") continue;
+        const hasExisting =
+          panelCfg.plugin_config &&
+          typeof panelCfg.plugin_config === "object" &&
+          Object.keys(panelCfg.plugin_config).length > 0;
+        if (hasExisting) continue;
+        const target =
+          plugins.find((el) => el.getAttribute("slot") === panelKey) ||
+          plugins.find((el) => el.name === panelCfg.plugin) ||
+          (plugins.length === 1 ? plugins[0] : null);
+        const saved = readPluginCfg(target);
+        if (saved && Object.keys(saved).length > 0) {
+          panelCfg.plugin_config = saved;
+        }
+      }
+      return cfg;
+    }
+
+    const hasExisting =
+      cfg.plugin_config &&
+      typeof cfg.plugin_config === "object" &&
+      Object.keys(cfg.plugin_config).length > 0;
+    if (!hasExisting) {
+      const target =
+        plugins.find((el) => el.name === cfg.plugin) ||
+        (plugins.length === 1 ? plugins[0] : null);
+      const saved = readPluginCfg(target);
+      if (saved && Object.keys(saved).length > 0) {
+        cfg.plugin_config = saved;
+      }
+    }
+    return cfg;
+  },
+
+  _applyPluginConfigs(viewer, cfg) {
+    if (!viewer || !cfg || typeof cfg !== "object") return;
+    const entries = [];
+    if (cfg.panels && typeof cfg.panels === "object") {
+      for (const [panelKey, panelCfg] of Object.entries(cfg.panels)) {
+        if (
+          panelCfg &&
+          typeof panelCfg === "object" &&
+          panelCfg.plugin_config &&
+          typeof panelCfg.plugin_config === "object" &&
+          Object.keys(panelCfg.plugin_config).length > 0
+        ) {
+          entries.push({
+            slot: panelKey,
+            plugin: panelCfg.plugin,
+            config: JSON.parse(JSON.stringify(panelCfg.plugin_config)),
+          });
+        }
+      }
+    } else if (
+      cfg.plugin_config &&
+      typeof cfg.plugin_config === "object" &&
+      Object.keys(cfg.plugin_config).length > 0
+    ) {
+      entries.push({
+        slot: null,
+        plugin: cfg.plugin,
+        config: JSON.parse(JSON.stringify(cfg.plugin_config)),
+      });
+    }
+    if (entries.length === 0) return;
+
+    const applied = new Set();
+    const tryApply = (attempt = 0) => {
+      if (!viewer.isConnected) return;
+      const plugins = this._findEChartsPluginElements(viewer);
+      for (let i = 0; i < entries.length; i++) {
+        if (applied.has(i)) continue;
+        const entry = entries[i];
+        const target =
+          (entry.slot && plugins.find((el) => el.getAttribute("slot") === entry.slot)) ||
+          (entry.plugin && plugins.find((el) => el.name === entry.plugin)) ||
+          (entries.length === 1 && plugins.length === 1 ? plugins[0] : null);
+        if (target && typeof target.restore === "function") {
+          try {
+            target.restore(entry.config);
+            applied.add(i);
+          } catch (_) {}
+        }
+      }
+      if (applied.size < entries.length && attempt < 20) {
+        setTimeout(() => tryApply(attempt + 1), 80);
+      }
+    };
+    tryApply(0);
+  },
+
   async createViewer(container, options = {}) {
     const p = perspective || window.perspective;
     if (!p) {
@@ -65,6 +206,10 @@ window.perspectiveBridge = {
       } catch (_) { }
     }
 
+    if (cfg) {
+      this._applyPluginConfigs(viewer, cfg);
+    }
+
     if (options.palette) {
       this._applyPalette(viewer, options.palette, true);
       if (viewer.shadowRoot) {
@@ -83,9 +228,29 @@ window.perspectiveBridge = {
       viewer.addEventListener("perspective-config-update", async () => {
         try {
           const cfg = await viewer.save();
+          this._enrichSavedConfig(viewer, cfg);
           options.onConfigChange(JSON.stringify(cfg));
         } catch (_) { }
       });
+    }
+
+    if (typeof options.onDataUpdate === "function" && table) {
+      let updateView = null;
+      let updateTimer = null;
+      let ignoreFirst = true;
+      try {
+        updateView = await table.view();
+        updateView.on_update(() => {
+          if (ignoreFirst) {
+            ignoreFirst = false;
+            return;
+          }
+          if (updateTimer) clearTimeout(updateTimer);
+          updateTimer = setTimeout(() => {
+            options.onDataUpdate();
+          }, 300);
+        });
+      } catch (_) { }
     }
 
     return { viewer, worker, table };
@@ -110,6 +275,7 @@ window.perspectiveBridge = {
     if (!handle || !handle.viewer || !config) return;
     if ((config.layout || config.panels) && typeof handle.viewer.restoreWorkspace === "function") {
       await handle.viewer.restoreWorkspace(config);
+      this._applyPluginConfigs(handle.viewer, config);
       return;
     }
     const cleanConfig = { ...config };
@@ -123,6 +289,7 @@ window.perspectiveBridge = {
       delete fallback.plugin_config;
       await handle.viewer.restore(fallback);
     }
+    this._applyPluginConfigs(handle.viewer, config);
   },
 
   async restoreWorkspace(handle, config) {
@@ -138,17 +305,97 @@ window.perspectiveBridge = {
       delete fallback.plugin_config;
       await handle.viewer.restore(fallback);
     }
+    this._applyPluginConfigs(handle.viewer, config);
   },
 
   async saveConfig(handle) {
     if (!handle || !handle.viewer) return "{}";
     const cfg = await handle.viewer.save();
+    this._enrichSavedConfig(handle.viewer, cfg);
     return JSON.stringify(cfg);
+  },
+
+  async getColumns(handle) {
+    if (!handle) return "[]";
+    try {
+      if (handle.table && typeof handle.table.columns === "function") {
+        const cols = await handle.table.columns();
+        if (Array.isArray(cols) && cols.length > 0) {
+          return JSON.stringify(cols.map(String));
+        }
+      }
+      if (handle.viewer && typeof handle.viewer.getTable === "function") {
+        const tbl = await handle.viewer.getTable();
+        if (tbl && typeof tbl.columns === "function") {
+          const cols = await tbl.columns();
+          if (Array.isArray(cols) && cols.length > 0) {
+            return JSON.stringify(cols.map(String));
+          }
+        }
+      }
+      if (handle.viewer) {
+        const cfg = await handle.viewer.save();
+        if (cfg && Array.isArray(cfg.columns)) {
+          return JSON.stringify(cfg.columns.map(String));
+        }
+      }
+    } catch (_) {}
+    return "[]";
+  },
+
+  async getSchema(handle) {
+    if (!handle) return "{}";
+    try {
+      const tbl = handle.table || (handle.viewer && typeof handle.viewer.getTable === "function" ? await handle.viewer.getTable() : null);
+      if (tbl && typeof tbl.schema === "function") {
+        const schema = await tbl.schema();
+        if (schema && typeof schema === "object") {
+          const out = {};
+          for (const [k, v] of Object.entries(schema)) {
+            out[String(k)] = String(v).toLowerCase();
+          }
+          return JSON.stringify(out);
+        }
+      }
+    } catch (_) {}
+    return "{}";
+  },
+
+  async getDistinctValues(handle, column, maxValues = 200) {
+    if (!handle || !column) return "[]";
+    try {
+      const tbl = handle.table || (handle.viewer && typeof handle.viewer.getTable === "function" ? await handle.viewer.getTable() : null);
+      if (!tbl || typeof tbl.view !== "function") return "[]";
+      const view = await tbl.view({ group_by: [column], columns: [] });
+      try {
+        const colData = await view.to_columns();
+        const raw = colData["__ROW_PATH__"] || [];
+        const unique = [];
+        const seen = new Set();
+        for (const item of raw) {
+          if (!Array.isArray(item) || item.length === 0) continue;
+          const val = item[0];
+          if (val === null || val === undefined || val === "") continue;
+          const str = String(val);
+          if (!seen.has(str)) {
+            seen.add(str);
+            unique.push(str);
+            if (unique.length >= maxValues) break;
+          }
+        }
+        unique.sort((a, b) => a.localeCompare(b));
+        return JSON.stringify(unique);
+      } finally {
+        await view.delete();
+      }
+    } catch (_) {}
+    return "[]";
   },
 
   async saveWorkspace(handle) {
     if (!handle || !handle.viewer) return "{}";
     const cfg = await handle.viewer.saveWorkspace();
+    this._enrichSavedConfig(handle.viewer, cfg);
     return JSON.stringify(cfg);
   },
 

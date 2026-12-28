@@ -6,6 +6,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/analytics_charts.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 import '../../../core/widgets/kpi_card.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../../core/widgets/section_card.dart';
@@ -84,9 +85,9 @@ class _DashboardViewState extends State<DashboardView> {
                   ),
                   const SizedBox(height: AppTokens.space24),
                   if (vm.isLoading && overview == null)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: AppTokens.space48),
-                      child: Center(child: CircularProgressIndicator()),
+                    const SizedBox(
+                      height: 520,
+                      child: DashboardSkeleton(),
                     )
                   else if (vm.errorMessage != null && overview == null)
                     EmptyStateView(

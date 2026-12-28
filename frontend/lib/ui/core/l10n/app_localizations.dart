@@ -73,7 +73,134 @@ class AppLocalizations {
     'Repositório': {'en': 'Repository', 'es': 'Repositorio'},
     'Fontes API': {'en': 'API Sources', 'es': 'Fuentes API'},
     'Cargas ETL': {'en': 'ETL Sync', 'es': 'Cargas ETL'},
+    'Notebooks': {'en': 'Notebooks', 'es': 'Notebooks'},
     'Configurações': {'en': 'Settings', 'es': 'Configuración'},
+
+    // ── Notebook Studio (JupyterLab) ────────────────────────────────────────
+    'Executar célula (Ctrl+Enter)': {
+      'en': 'Run cell (Ctrl+Enter)',
+      'es': 'Ejecutar celda (Ctrl+Enter)',
+    },
+    'Visualizar Markdown': {'en': 'Preview Markdown', 'es': 'Vista previa Markdown'},
+    'Editar Markdown': {'en': 'Edit Markdown', 'es': 'Editar Markdown'},
+    'Mover para cima': {'en': 'Move up', 'es': 'Subir'},
+    'Mover para baixo': {'en': 'Move down', 'es': 'Bajar'},
+    'Converter para Markdown': {'en': 'Convert to Markdown', 'es': 'Convertir a Markdown'},
+    'Converter para Código': {'en': 'Convert to Code', 'es': 'Convertir a Código'},
+    'Inserir célula de código abaixo': {
+      'en': 'Insert code cell below',
+      'es': 'Insertar celda de código abajo',
+    },
+    'Limpar saída': {'en': 'Clear output', 'es': 'Limpiar salida'},
+    'Excluir célula': {'en': 'Delete cell', 'es': 'Eliminar celda'},
+    'Duplo clique para editar Markdown...': {
+      'en': 'Double-click to edit Markdown...',
+      'es': 'Doble clic para editar Markdown...',
+    },
+    'Erro ao carregar notebooks': {
+      'en': 'Error loading notebooks',
+      'es': 'Error al cargar notebooks',
+    },
+    'Notebook criado com sucesso.': {
+      'en': 'Notebook created successfully.',
+      'es': 'Notebook creado con éxito.',
+    },
+    'Erro ao criar notebook': {
+      'en': 'Error creating notebook',
+      'es': 'Error al crear notebook',
+    },
+    'Arquivo .ipynb importado com sucesso.': {
+      'en': '.ipynb file imported successfully.',
+      'es': 'Archivo .ipynb importado con éxito.',
+    },
+    'Erro ao importar .ipynb': {
+      'en': 'Error importing .ipynb',
+      'es': 'Error al importar .ipynb',
+    },
+    'Notebook salvo.': {'en': 'Notebook saved.', 'es': 'Notebook guardado.'},
+    'Erro ao salvar notebook': {
+      'en': 'Error saving notebook',
+      'es': 'Error al guardar notebook',
+    },
+    'Excluir Notebook': {'en': 'Delete Notebook', 'es': 'Eliminar Notebook'},
+    'Deseja excluir o notebook': {
+      'en': 'Do you want to delete the notebook',
+      'es': '¿Desea eliminar el notebook',
+    },
+    'Kernel reiniciado.': {'en': 'Kernel restarted.', 'es': 'Kernel reiniciado.'},
+    'Importar .ipynb': {'en': 'Import .ipynb', 'es': 'Importar .ipynb'},
+    'Exportar .ipynb': {'en': 'Export .ipynb', 'es': 'Exportar .ipynb'},
+    'Buscar notebooks...': {'en': 'Search notebooks...', 'es': 'Buscar notebooks...'},
+    'Nenhum notebook encontrado. Crie ou importe um .ipynb.': {
+      'en': 'No notebooks found. Create or import an .ipynb file.',
+      'es': 'No se encontraron notebooks. Crea o importa un archivo .ipynb.',
+    },
+    'células': {'en': 'cells', 'es': 'celdas'},
+    'Alternar painel lateral': {'en': 'Toggle sidebar', 'es': 'Alternar panel lateral'},
+    'Executar Tudo': {'en': 'Run All', 'es': 'Ejecutar Todo'},
+    'Reiniciar Kernel': {'en': 'Restart Kernel', 'es': 'Reiniciar Kernel'},
+    'Limpar todas as saídas': {'en': 'Clear all outputs', 'es': 'Limpiar todas las salidas'},
+    'Salvo': {'en': 'Saved', 'es': 'Guardado'},
+    'Notebook Studio (Python & R)': {
+      'en': 'Notebook Studio (Python & R)',
+      'es': 'Notebook Studio (Python y R)',
+    },
+    'Crie notebooks interativos ou importe arquivos .ipynb existentes com suporte a gráficos, DataFrames e widgets.': {
+      'en': 'Create interactive notebooks or import existing .ipynb files with charts, DataFrames, and widgets support.',
+      'es': 'Crea notebooks interactivos o importa archivos .ipynb existentes con soporte para gráficos, DataFrames y widgets.',
+    },
+    'Novo Notebook Python': {'en': 'New Python Notebook', 'es': 'Nuevo Notebook Python'},
+    'Novo Notebook R': {'en': 'New R Notebook', 'es': 'Nuevo Notebook R'},
+    'Adicionar célula de código': {'en': 'Add code cell', 'es': 'Agregar celda de código'},
+    'Adicionar célula Markdown': {'en': 'Add Markdown cell', 'es': 'Agregar celda Markdown'},
+    'Modo Voilà': {'en': 'Voilà Mode', 'es': 'Modo Voilà'},
+    'Voltar ao Editor': {'en': 'Back to Editor', 'es': 'Volver al Editor'},
+    'Publicar Dashboard': {'en': 'Publish Dashboard', 'es': 'Publicar Panel'},
+    'Publicar Dashboard (Voilà)': {
+      'en': 'Publish Dashboard (Voilà)',
+      'es': 'Publicar Panel (Voilà)',
+    },
+    'Atualizar (Voilà)': {'en': 'Refresh (Voilà)', 'es': 'Actualizar (Voilà)'},
+    '1 Coluna': {'en': '1 Column', 'es': '1 Columna'},
+    '2 Colunas': {'en': '2 Columns', 'es': '2 Columnas'},
+    'Textos Markdown': {'en': 'Markdown Texts', 'es': 'Textos Markdown'},
+    'Nenhuma saída renderizada ainda.': {
+      'en': 'No rendered outputs yet.',
+      'es': 'Aún no hay salidas renderizadas.',
+    },
+    'Informe o título do dashboard.': {
+      'en': 'Enter the dashboard title.',
+      'es': 'Ingrese el título del panel.',
+    },
+    'Nenhuma célula com saída encontrada. Execute o notebook antes de publicar.': {
+      'en': 'No cell with output found. Run the notebook before publishing.',
+      'es': 'No se encontró ninguna celda con salida. Ejecuta el notebook antes de publicar.',
+    },
+    'Dashboard Voilà publicado em Meus Dashboards!': {
+      'en': 'Voilà Dashboard published to My Dashboards!',
+      'es': '¡Panel Voilà publicado en Mis Paneles!',
+    },
+    'Abrir Dashboard': {'en': 'Open Dashboard', 'es': 'Abrir Panel'},
+    'Erro ao publicar dashboard': {
+      'en': 'Error publishing dashboard',
+      'es': 'Error al publicar el panel',
+    },
+    'Erro ao atualizar Voilà': {
+      'en': 'Error refreshing Voilà',
+      'es': 'Error al actualizar Voilà',
+    },
+    'Transforme as saídas, gráficos e widgets deste notebook em um dashboard executivo sem código em Meus Dashboards.': {
+      'en': 'Turn this notebook outputs, charts and widgets into a code-free executive dashboard in My Dashboards.',
+      'es': 'Convierte las salidas, gráficos y widgets de este notebook en un panel ejecutivo sin código en Mis Paneles.',
+    },
+    'Incluir células Markdown': {
+      'en': 'Include Markdown cells',
+      'es': 'Incluir celdas Markdown',
+    },
+    'Executar notebook automaticamente se sem saídas': {
+      'en': 'Auto-run notebook if no outputs yet',
+      'es': 'Ejecutar notebook automáticamente si no hay salidas',
+    },
 
     // ── Top Bar, Sidebar & Quick Actions ────────────────────────────────────
     'Alternar menu principal': {'en': 'Toggle main menu', 'es': 'Alternar menú principal'},

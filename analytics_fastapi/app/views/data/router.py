@@ -120,7 +120,7 @@ def persist_temp_table(
 
 @router.post("/query/stream")
 def stream_query(
-    payload: QueryRequest,
+    payload: SqlQueryRequest,
     user: UserContext = Depends(get_current_user),
 ):
     try:
@@ -137,6 +137,7 @@ async def query_arrow(
     request: Request,
     user: UserContext = Depends(get_current_user),
 ):
+    sql = ""
     try:
         body = await request.json()
         sql = str(body.get("sql", ""))
@@ -146,7 +147,7 @@ async def query_arrow(
             media_type="application/vnd.apache.arrow.stream",
         )
     except ValueError as exc:
-        await _log_audit(request, "malicious_sql", f"{exc} | SQL: {body.sql[:300]}", 400)
+        await _log_audit(request, "malicious_sql", f"{exc} | SQL: {sql[:300]}", 400)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         await _log_audit(request, "sql_error", f"{exc} | SQL: {sql[:300]}", 400)

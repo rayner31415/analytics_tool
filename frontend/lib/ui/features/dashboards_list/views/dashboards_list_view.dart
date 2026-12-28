@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/app_routes.dart';
@@ -6,7 +7,6 @@ import '../../../../data/services/core_django_client.dart';
 import '../../../core/permissions/access_policy.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_dropdown_menu.dart';
-import '../../../core/widgets/skeleton_loader.dart';
 import '../view_models/dashboards_list_view_model.dart';
 import '../widgets/dashboard_list_item_widgets.dart';
 
@@ -66,6 +66,25 @@ class _DashboardsListViewState extends State<DashboardsListView> {
 
   void _editDashboard(int id) {
     context.go('${AppRoutes.dashboardCanvas}?id=$id');
+  }
+
+  Future<void> _duplicateDashboard(int id) async {
+    try {
+      final copy = await widget.authClient.duplicateDashboard(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Dashboard duplicado como "${copy['title']}".'),
+        ),
+      );
+      await _viewModel.refresh();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao duplicar dashboard: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _openShareDialog(Map<String, Object?> dashboard) async {
@@ -289,8 +308,8 @@ class _DashboardsListViewState extends State<DashboardsListView> {
                                     (_viewModel.isLoadingMore ? 1 : 0),
                                 itemBuilder: (context, index) {
                                   if (index >= _viewModel.items.length) {
-                                    return const Center(
-                                      child: CircularProgressIndicator(),
+                                    return const Card(
+                                      child: KpiSkeleton(),
                                     );
                                   }
                                   final item = _viewModel.items[index];
@@ -311,6 +330,9 @@ class _DashboardsListViewState extends State<DashboardsListView> {
                                     onEdit: canEdit
                                         ? () => _editDashboard(id)
                                         : null,
+                                    onDuplicate: canEdit
+                                        ? () => _duplicateDashboard(id)
+                                        : null,
                                     onDelete: canEdit
                                         ? () => _viewModel.deleteDashboard(id)
                                         : null,
@@ -329,10 +351,12 @@ class _DashboardsListViewState extends State<DashboardsListView> {
                                     const SizedBox(height: AppTokens.space8),
                                 itemBuilder: (context, index) {
                                     if (index >= _viewModel.items.length) {
-                                      return const Padding(
-                                        padding: EdgeInsets.all(16),
-                                        child: Center(
-                                          child: CircularProgressIndicator(),
+                                      return const SizedBox(
+                                        height: 64,
+                                        child: ListSkeleton(
+                                          itemCount: 1,
+                                          leadingCircle: false,
+                                          dense: true,
                                         ),
                                       );
                                     }
@@ -354,6 +378,9 @@ class _DashboardsListViewState extends State<DashboardsListView> {
                                           : null,
                                       onEdit: canEdit
                                           ? () => _editDashboard(id)
+                                          : null,
+                                      onDuplicate: canEdit
+                                          ? () => _duplicateDashboard(id)
                                           : null,
                                       onDelete: canEdit
                                           ? () => _viewModel.deleteDashboard(id)

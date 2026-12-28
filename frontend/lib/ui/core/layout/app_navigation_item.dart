@@ -35,18 +35,6 @@ const List<AppNavigationItem> appNavigationItems = [
     path: '/accounts',
   ),
   AppNavigationItem(
-    label: 'SQL Editor',
-    icon: Icons.code_outlined,
-    selectedIcon: Icons.code_rounded,
-    path: '/sql-editor',
-  ),
-  AppNavigationItem(
-    label: 'Formulários',
-    icon: Icons.dynamic_form_outlined,
-    selectedIcon: Icons.dynamic_form_rounded,
-    path: '/forms-demo',
-  ),
-  AppNavigationItem(
     label: 'Administração',
     icon: Icons.admin_panel_settings_outlined,
     selectedIcon: Icons.admin_panel_settings_rounded,
@@ -57,12 +45,6 @@ const List<AppNavigationItem> appNavigationItems = [
     icon: Icons.analytics_outlined,
     selectedIcon: Icons.analytics_rounded,
     path: '/analytics-explorer',
-  ),
-  AppNavigationItem(
-    label: 'Live WS',
-    icon: Icons.bolt_outlined,
-    selectedIcon: Icons.bolt_rounded,
-    path: '/live-perspective',
   ),
   AppNavigationItem(
     label: 'Chat IA',
@@ -143,10 +125,102 @@ const List<AppNavigationItem> appNavigationItems = [
     path: '/data-sync',
   ),
   AppNavigationItem(
+    label: 'Notebooks',
+    icon: Icons.science_outlined,
+    selectedIcon: Icons.science_rounded,
+    path: '/notebooks',
+  ),
+  AppNavigationItem(
+    label: 'Forecast LSTM',
+    icon: Icons.show_chart_outlined,
+    selectedIcon: Icons.show_chart_rounded,
+    path: '/forecast',
+  ),
+  AppNavigationItem(
     label: 'Configurações',
     icon: Icons.tune_outlined,
     selectedIcon: Icons.tune_rounded,
     path: '/settings',
   ),
+  AppNavigationItem(
+    label: 'Perfis de Acesso',
+    icon: Icons.shield_outlined,
+    selectedIcon: Icons.shield_rounded,
+    path: '/access-profiles',
+  ),
 ];
+
+/// Pairs a navigation item with its fixed [GoRouter] `StatefulShellBranch` index
+/// so the sidebar display order can be freely customized without touching the router.
+class OrderedNavEntry {
+  const OrderedNavEntry({
+    required this.branchIndex,
+    required this.item,
+  });
+
+  final int branchIndex;
+  final AppNavigationItem item;
+}
+
+/// Visual order of items in the navigation sidebar.
+///
+/// Simply reorder the route paths below to change the sidebar order.
+/// Any route omitted from this list is automatically appended at the end
+/// using its default order from [appNavigationItems].
+const List<String> appNavigationOrder = [
+  '/dashboard',
+  '/dashboards-list',
+  '/report-builder',
+  '/client-reports',
+  '/dashboard-canvas',
+  '/visual-analytics',
+  '/ai-chat',
+  '/notebooks',
+  '/forecast',
+  '/statistical-lab',
+  '/inflation-builder',
+  '/analytics-explorer',
+  '/repository',
+  '/api-sources',
+  '/data-sync',
+  '/accounts',
+  '/users',
+  '/admin',
+  '/access-profiles',
+  '/audit',
+  '/server-monitor',
+  '/settings',
+];
+
+/// Returns [appNavigationItems] sorted according to [order], preserving each
+/// item's original `GoRouter` [OrderedNavEntry.branchIndex].
+List<OrderedNavEntry> buildOrderedNavigationItems({
+  List<String> order = appNavigationOrder,
+}) {
+  final byPath = <String, OrderedNavEntry>{
+    for (var i = 0; i < appNavigationItems.length; i++)
+      appNavigationItems[i].path: OrderedNavEntry(
+        branchIndex: i,
+        item: appNavigationItems[i],
+      ),
+  };
+
+  final result = <OrderedNavEntry>[];
+  final added = <String>{};
+
+  for (final path in order) {
+    final entry = byPath[path];
+    if (entry != null && added.add(path)) {
+      result.add(entry);
+    }
+  }
+
+  for (final item in appNavigationItems) {
+    if (added.add(item.path)) {
+      result.add(byPath[item.path]!);
+    }
+  }
+
+  return result;
+}
 

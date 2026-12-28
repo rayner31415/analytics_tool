@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 
 import '../../../core/l10n/app_localizations.dart';
 import '../models/repository_node.dart';
 import '../view_models/repository_manager_view_model.dart';
 import 'repository_drag_feedback.dart';
 
-enum RepositoryNodeAction { open, rename, move, delete }
+enum RepositoryNodeAction { open, duplicate, rename, move, delete }
 
 class RepositoryContentPane extends StatelessWidget {
   const RepositoryContentPane({
@@ -30,7 +31,7 @@ class RepositoryContentPane extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     if (viewModel.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const CardGridSkeleton(itemCount: 8, minCardWidth: 210, cardHeight: 118);
     }
 
     if (viewModel.visibleNodes.isEmpty) {
@@ -419,6 +420,16 @@ class _NodeContextMenu extends StatelessWidget {
               const Icon(Icons.open_in_new_rounded, size: 17),
               const SizedBox(width: 8),
               Text(context.t('Abrir')),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: RepositoryNodeAction.duplicate,
+          child: Row(
+            children: [
+              const Icon(Icons.copy_rounded, size: 17),
+              const SizedBox(width: 8),
+              Text(context.t('Duplicar')),
             ],
           ),
         ),

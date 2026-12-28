@@ -1,6 +1,7 @@
 import 'dart:js_interop';
 
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
 
@@ -1282,7 +1283,10 @@ class _StatisticalLabViewState extends State<StatisticalLabView> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: _loadingTables
-                ? const Center(child: CircularProgressIndicator())
+                ? const SizedBox(
+                    height: 180,
+                    child: TableSkeleton(rows: 3, columns: 4),
+                  )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

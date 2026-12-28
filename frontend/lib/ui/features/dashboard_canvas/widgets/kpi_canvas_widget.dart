@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../core/widgets/app_dropdown_menu.dart';
@@ -293,7 +294,7 @@ class _KpiCanvasWidgetState extends State<KpiCanvasWidget> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const KpiSkeleton();
     }
     if (_error != null) {
       return Center(

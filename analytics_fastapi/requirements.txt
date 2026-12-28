@@ -13,4 +13,15 @@ statsmodels>=0.14,<1.0
 scikit-learn>=1.5,<2.0
 pyarrow>=17.0,<20.0
 psutil>=6.0,<8.0
+matplotlib>=3.9,<4.0
+seaborn>=0.13,<1.0
+openpyxl>=3.1,<4.0
+sympy>=1.13,<2.0
+plotly>=5.24,<7.0
+pymc>=5.16,<7.0
+arviz>=0.20,<2.0
+numba>=0.60
+numexpr>=2.10
 llama-cpp-python>=0.3.0
+pandas-datareader
+yfinance

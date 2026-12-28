@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../data/services/analytics_fastapi_client.dart';
@@ -355,7 +356,10 @@ class _InflationBuilderViewState extends State<InflationBuilderView> {
             child: Padding(
               padding: const EdgeInsets.all(AppTokens.space16),
               child: _loadingTables
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const SizedBox(
+                      height: 180,
+                      child: TableSkeleton(rows: 3, columns: 4),
+                    )
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

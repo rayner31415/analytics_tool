@@ -4,6 +4,7 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import '../../../data/services/analytics_fastapi_client.dart';
 import 'app_dropdown_menu.dart';
 import 'echarts_view.dart';
+import 'skeleton_loader.dart';
 
 import '../l10n/app_localizations.dart';
 /// Modular panel that fetches LLM-generated insights (markdown + LaTeX
@@ -116,10 +117,27 @@ class _QuickInsightsPanelState extends State<QuickInsightsPanel> {
         ),
         const SizedBox(height: 12),
         if (_loading)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator(),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SkeletonBox(height: 16),
+                SizedBox(height: 8),
+                FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: 0.78,
+                  child: SkeletonBox(height: 12),
+                ),
+                SizedBox(height: 6),
+                FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: 0.62,
+                  child: SkeletonBox(height: 12),
+                ),
+                SizedBox(height: 14),
+                SkeletonBox(height: 180, borderRadius: 12),
+              ],
             ),
           )
         else if (_error != null)

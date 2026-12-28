@@ -252,6 +252,12 @@ class _DashboardCanvasViewState extends State<DashboardCanvasView> {
                   ),
                   const SizedBox(width: AppTokens.space8),
                   FilledButton.tonalIcon(
+                    onPressed: _viewModel.addCarouselCard,
+                    icon: const Icon(Icons.view_carousel_rounded, size: 18),
+                    label: Text(AppLocalizations.tr('Adicionar Carrossel')),
+                  ),
+                  const SizedBox(width: AppTokens.space8),
+                  FilledButton.tonalIcon(
                     onPressed: _viewModel.addKpiCard,
                     icon: const Icon(Icons.add_chart_rounded, size: 18),
                     label: Text(AppLocalizations.tr('Adicionar KPI')),
@@ -280,6 +286,7 @@ class _DashboardCanvasViewState extends State<DashboardCanvasView> {
                   children: [
                     ReportsTreeSidebar(
                       reports: _viewModel.reports,
+                      notebooks: _viewModel.notebooks,
                       isLoading: _viewModel.loadingReports,
                       onTabDragStateChanged: (dragging) {
                         _viewModel.setDraggingSidebarTab(dragging);

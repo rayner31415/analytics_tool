@@ -19,6 +19,7 @@ class AppSidebar extends StatelessWidget {
     this.onSelectAccount,
     this.onOpenAccounts,
     this.badgeCounts = const {},
+    this.orderedItems,
   });
 
   final int selectedIndex;
@@ -30,6 +31,9 @@ class AppSidebar extends StatelessWidget {
   final ValueChanged<String>? onSelectAccount;
   final VoidCallback? onOpenAccounts;
   final Map<int, int> badgeCounts;
+
+  /// Optional custom display order. When omitted, uses [appNavigationOrder].
+  final List<OrderedNavEntry>? orderedItems;
 
   @override
   Widget build(BuildContext context) {
@@ -67,15 +71,15 @@ class AppSidebar extends StatelessWidget {
                 horizontal: collapsed ? AppTokens.space8 : AppTokens.space12,
               ),
               children: [
-                for (var index = 0; index < appNavigationItems.length; index++)
+                for (final entry in (orderedItems ?? buildOrderedNavigationItems()))
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppTokens.space4),
                     child: _GmailNavPill(
-                      item: appNavigationItems[index],
-                      selected: index == selectedIndex,
+                      item: entry.item,
+                      selected: entry.branchIndex == selectedIndex,
                       collapsed: collapsed,
-                      badgeCount: badgeCounts[index],
-                      onTap: () => onSelectIndex(index),
+                      badgeCount: badgeCounts[entry.branchIndex],
+                      onTap: () => onSelectIndex(entry.branchIndex),
                     ),
                   ),
                 if (!collapsed && accounts.isNotEmpty) ...[

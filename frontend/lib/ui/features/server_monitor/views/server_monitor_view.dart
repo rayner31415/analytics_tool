@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../core/l10n/app_localizations.dart';
@@ -885,7 +886,7 @@ class _ServerMonitorViewState extends State<ServerMonitorView> {
     final scheme = theme.colorScheme;
 
     if (_loading && _metrics == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const DashboardSkeleton();
     }
     if (_error != null && _metrics == null) {
       return Center(

@@ -2,6 +2,8 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
 
+from .access_profiles_api import AccessProfileViewSet
+from .notebook_schedule_api import NotebookScheduleViewSet
 from .views import (
     AgencyViewSet,
     ApiEndpointSourceViewSet,
@@ -40,6 +42,8 @@ router.register(r"repository-nodes", RepositoryNodeViewSet, basename="repository
 router.register(r"api-endpoints", ApiEndpointSourceViewSet, basename="api-endpoint")
 router.register(r"data-sync-jobs", DataSyncJobViewSet, basename="data-sync-job")
 router.register(r"notebooks", NotebookDocumentViewSet, basename="notebook")
+router.register(r"notebook-schedules", NotebookScheduleViewSet, basename="notebook-schedule")
+router.register(r"access-profiles", AccessProfileViewSet, basename="access-profile")
 
 urlpatterns = [
     path("auth/token/", CustomTokenObtainPairView.as_view(), name="token_obtain_pair"),

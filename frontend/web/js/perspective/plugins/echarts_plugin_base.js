@@ -1,3 +1,10 @@
+import {
+  applyStyledConfigToOption,
+  defaultPluginStyleConfig,
+  formatStyledNumber,
+  mountEChartsStylePanel,
+} from "./echarts_style_panel.js";
+
 /**
  * Modular data-structuring helper for Perspective -> ECharts plugins.
  * Extracts X-axis (group_by), Y-axis (columns), and series splits (split_by)
@@ -189,9 +196,14 @@ const PLUGIN_ICONS = {
   "Sunburst (Explosão Solar)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.5"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="2"/><path d="M12 3.5v6.5M12 14v6.5M3.5 12h6.5M14 12h6.5"/></svg>`,
   "Mapa de Calor": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.4"><rect x="4" y="4" width="5" height="5" fill="#000" fill-opacity="0.2"/><rect x="9.5" y="4" width="5" height="5" fill="#000" fill-opacity="0.6"/><rect x="15" y="4" width="5" height="5" fill="#000"/><rect x="4" y="9.5" width="5" height="5" fill="#000" fill-opacity="0.6"/><rect x="9.5" y="9.5" width="5" height="5" fill="#000"/><rect x="15" y="9.5" width="5" height="5" fill="#000" fill-opacity="0.4"/><rect x="4" y="15" width="5" height="5" fill="#000" fill-opacity="0.3"/><rect x="9.5" y="15" width="5" height="5" fill="#000" fill-opacity="0.5"/><rect x="15" y="15" width="5" height="5" fill="#000" fill-opacity="0.8"/></svg>`,
   "Mapa de Calor (Matriz)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.4"><rect x="4" y="4" width="16" height="16"/><path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/><rect x="9.3" y="9.3" width="5.3" height="5.3" fill="#000"/></svg>`,
+  "Mapa de Calor (Calendário)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.4"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><rect x="6.5" y="13" width="3" height="3" fill="#000" fill-opacity="0.3"/><rect x="10.5" y="13" width="3" height="3" fill="#000" fill-opacity="0.7"/><rect x="14.5" y="13" width="3" height="3" fill="#000"/><rect x="6.5" y="17" width="3" height="2" fill="#000" fill-opacity="0.6"/></svg>`,
   "Forecast (Real / Ajustado / Previsão)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6"><path d="M3 20h18M3 4v16"/><path d="M4 16l4-5 4 2 2-3"/><path d="M14 10l3-2 4-3" stroke-dasharray="2.2 1.8"/></svg>`,
   "KDE & PDF (Densidade)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6"><path d="M3 20h18M3 4v16"/><path d="M4 19C7 19 8.5 6 12 6s5 13 8 13" fill="#000" fill-opacity="0.22"/></svg>`,
   "KDE 2D (Contorno)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.5"><path d="M3 20h18M3 4v16"/><ellipse cx="12.5" cy="11.5" rx="7" ry="5.5"/><ellipse cx="12.5" cy="11.5" rx="4.2" ry="3.2"/><ellipse cx="12.5" cy="11.5" rx="1.8" ry="1.3"/></svg>`,
+  "Data Clustering (Scatter)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.4"><path d="M3 20h18M3 4v16"/><circle cx="8" cy="14" r="2.2" fill="#000" fill-opacity="0.3"/><circle cx="10.5" cy="11.5" r="1.4" fill="#000" fill-opacity="0.3"/><circle cx="15.5" cy="8.5" r="3" fill="#000" fill-opacity="0.75"/><circle cx="18" cy="12" r="1.7" fill="#000" fill-opacity="0.75"/><circle cx="12.5" cy="16.5" r="1.9" fill="#000"/></svg>`,
+  "Y Line (ECharts)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7"><path d="M3 20h18M3 4v16"/><path d="M4 15l4-5 4 3 4-7 4 4"/></svg>`,
+  "X/Y (ECharts)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6"><path d="M3 20h18M3 4v16"/><circle cx="7" cy="15" r="1.6" fill="#000"/><circle cx="11" cy="10" r="1.6" fill="#000"/><circle cx="15" cy="13" r="1.6" fill="#000"/><circle cx="18" cy="7" r="1.6" fill="#000"/><path d="M7 15L11 10l4 3 3-6" stroke-dasharray="2 1.8" stroke-width="1.1"/></svg>`,
+  "Boxplot (ECharts)": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.5"><path d="M3 20h18M3 4v16"/><line x1="9" y1="6" x2="9" y2="9"/><line x1="9" y1="15" x2="9" y2="18"/><line x1="7" y1="6" x2="11" y2="6"/><line x1="7" y1="18" x2="11" y2="18"/><rect x="6.5" y="9" width="5" height="6" fill="#000" fill-opacity="0.2"/><line x1="6.5" y1="12" x2="11.5" y2="12"/><line x1="16.5" y1="4.5" x2="16.5" y2="7.5"/><line x1="16.5" y1="13.5" x2="16.5" y2="16.5"/><line x1="14.5" y1="4.5" x2="18.5" y2="4.5"/><line x1="14.5" y1="16.5" x2="18.5" y2="16.5"/><rect x="14" y="7.5" width="5" height="6" fill="#000" fill-opacity="0.2"/><line x1="14" y1="10.5" x2="19" y2="10.5"/></svg>`,
 };
 
 const DEFAULT_ECHARTS_ICON = PLUGIN_ICONS["Barras Verticais"];
@@ -201,6 +213,7 @@ export function registerEChartsPerspectivePlugin({
   buildOption,
   configColumnNames = ["X Axis", "Y Axis", "Values"],
   icon = PLUGIN_ICONS[name] || DEFAULT_ECHARTS_ICON,
+  unaggregated = false,
 }) {
   const slug = name
     .toLowerCase()
@@ -216,14 +229,7 @@ export function registerEChartsPerspectivePlugin({
       this._chart = null;
       this._container = null;
       this._lastView = null;
-      this._pluginConfig = {
-        numberFormat: "auto",
-        dateFormat: "auto",
-        decimals: 2,
-        showLegend: true,
-        showLabels: false,
-        smooth: true,
-      };
+      this._pluginConfig = defaultPluginStyleConfig();
     }
 
     get name() {
@@ -280,7 +286,51 @@ export function registerEChartsPerspectivePlugin({
         }
       }
 
-      const rows = await view.to_json({ end_row: 2500 });
+      const viewer = this.closest("perspective-viewer");
+      let activeViewCfg = {};
+      if (viewer) {
+        try {
+          if (typeof viewer.getViewConfig === "function") {
+            activeViewCfg = (await viewer.getViewConfig()) || {};
+          } else if (typeof viewer.save === "function") {
+            activeViewCfg = (await viewer.save()) || {};
+          }
+        } catch (_) {}
+      }
+
+      let rows = [];
+      if (unaggregated && viewer && typeof viewer.getTable === "function") {
+        const gb = Array.isArray(activeViewCfg.group_by) ? activeViewCfg.group_by : [];
+        const sb = Array.isArray(activeViewCfg.split_by) ? activeViewCfg.split_by : [];
+        const cols = Array.isArray(activeViewCfg.columns) ? activeViewCfg.columns : [];
+        if (gb.length > 0 || sb.length > 0) {
+          let flatView = null;
+          try {
+            const tbl = await viewer.getTable();
+            const wantedCols = Array.from(new Set([...cols, ...gb, ...sb].filter(Boolean)));
+            flatView = await tbl.view({
+              ...(wantedCols.length > 0 ? { columns: wantedCols } : {}),
+              ...(Array.isArray(activeViewCfg.filter) && activeViewCfg.filter.length > 0
+                ? { filter: activeViewCfg.filter }
+                : {}),
+              ...(Array.isArray(activeViewCfg.sort) && activeViewCfg.sort.length > 0
+                ? { sort: activeViewCfg.sort }
+                : {}),
+            });
+            rows = await flatView.to_json({ end_row: 2500 });
+          } catch (_) {
+            rows = await view.to_json({ end_row: 2500 });
+          } finally {
+            try {
+              await flatView?.delete();
+            } catch (_) {}
+          }
+        } else {
+          rows = await view.to_json({ end_row: 2500 });
+        }
+      } else {
+        rows = await view.to_json({ end_row: 2500 });
+      }
       if (!this._chart || !rows || rows.length === 0) return;
 
       const sample = rows[0];
@@ -304,22 +354,19 @@ export function registerEChartsPerspectivePlugin({
       const seriesColumns =
         numericCols.length > 0 ? numericCols : [keys[keys.length - 1]];
 
-      const viewer = this.closest("perspective-viewer");
       const styles = viewer ? getComputedStyle(viewer) : null;
       const primary = styles?.getPropertyValue("--active--color").trim() || "#0B57D0";
       const secondary = styles?.getPropertyValue("--chart--secondary").trim() || "#00639B";
       const tertiary = styles?.getPropertyValue("--chart--tertiary").trim() || "#146C2E";
       const onSurface = styles?.getPropertyValue("--plugin--color").trim() || "#1F1F1F";
 
-      const chartData = buildChartData(
-        rows,
-        typeof viewConfig !== "undefined" ? viewConfig : {}
-      );
+      const chartData = buildChartData(rows, activeViewCfg);
       const formattedCategories = categories.map((c) => this._formatCategory(c));
       const option = buildOption({
         categories: formattedCategories,
         seriesColumns,
         rows,
+        viewConfig: activeViewCfg,
         chartData: { ...chartData, xLabels: formattedCategories },
         pluginConfig: this._pluginConfig,
         isDark:
@@ -391,125 +438,54 @@ export function registerEChartsPerspectivePlugin({
     }
 
     _formatNumber(val) {
-      const n = Number(val);
-      if (!Number.isFinite(n)) return String(val ?? "");
-      const d = Number(this._pluginConfig.decimals ?? 2);
-      switch (this._pluginConfig.numberFormat) {
-        case "currency":
-          return `R$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
-        case "percentage":
-          return `${n.toFixed(d)}%`;
-        case "number":
-          return n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-        default:
-          return n.toLocaleString("pt-BR");
-      }
+      return formatStyledNumber(val, this._pluginConfig);
     }
 
     _applyPluginConfig(opt) {
-      const cfg = this._pluginConfig;
-      if (opt.legend) {
-        opt.legend.show = cfg.showLegend !== false;
-      }
       if (Array.isArray(opt.series)) {
-        opt.series.forEach((s) => {
-          if (s.stack === "confidence-band" || s.silent) return;
-          if (s.type === "line") s.smooth = Boolean(cfg.smooth);
-          s.label = {
-            ...(s.label || {}),
-            show: Boolean(cfg.showLabels),
-            formatter: (p) => this._formatNumber(p.value),
-          };
-        });
+        this._lastSeriesNames = opt.series
+          .filter((s) => s && s.stack !== "confidence-band" && !s.silent && s.name)
+          .map((s) => s.name);
       }
-      if (opt.tooltip && !opt.tooltip.formatter) {
-        opt.tooltip.valueFormatter = (v) => this._formatNumber(v);
+      applyStyledConfigToOption(opt, this._pluginConfig, (v) => this._formatNumber(v));
+      if (typeof this._refreshStylePanel === "function") {
+        this._refreshStylePanel();
       }
     }
 
     _mountSettingsButton() {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.title = "Formatar e customizar gráfico";
-      btn.textContent = "⚙";
-      btn.style.cssText =
-        "position:absolute;top:6px;right:8px;z-index:20;background:rgba(128,128,128,0.18);border:1px solid rgba(128,128,128,0.35);border-radius:6px;padding:2px 7px;cursor:pointer;font-size:13px;color:inherit;";
-      const panel = document.createElement("div");
-      panel.style.cssText =
-        "display:none;position:absolute;top:34px;right:8px;z-index:30;background:var(--psp--background-color,#fff);color:var(--psp--color,#161616);border:1px solid rgba(128,128,128,0.35);border-radius:8px;padding:10px;width:220px;box-shadow:0 6px 18px rgba(0,0,0,0.18);font-size:12px;";
-      panel.innerHTML = `
-        <div style="font-weight:600;margin-bottom:6px;">Customização</div>
-        <label style="display:block;margin-bottom:4px;">Formato:
-          <select data-k="numberFormat" style="width:100%;margin-top:2px;">
-            <option value="auto">Auto</option>
-            <option value="number">Número</option>
-            <option value="currency">Moeda (R$)</option>
-            <option value="percentage">Percentual (%)</option>
-          </select>
-        </label>
-        <label style="display:block;margin-bottom:4px;">Formato Data (Group By):
-          <select data-k="dateFormat" style="width:100%;margin-top:2px;">
-            <option value="auto">Auto</option>
-            <option value="dd/mm/yyyy">DD/MM/YYYY</option>
-            <option value="mm/yyyy">MM/YYYY</option>
-            <option value="yyyy-mm-dd">YYYY-MM-DD</option>
-            <option value="dd/mm hh:mm">DD/MM HH:mm</option>
-          </select>
-        </label>
-        <label style="display:block;margin-bottom:6px;">Decimais:
-          <select data-k="decimals" style="width:100%;margin-top:2px;">
-            <option value="0">0</option>
-            <option value="1">1</option>
-            <option value="2" selected>2</option>
-            <option value="4">4</option>
-          </select>
-        </label>
-        <label style="display:block;margin-bottom:6px;">Modo dos Dados (Actual):
-          <select data-k="actualMode" style="width:100%;margin-top:2px;">
-            <option value="scatter" selected>Scatter (Pontos)</option>
-            <option value="line">Linha</option>
-          </select>
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-          <input type="checkbox" data-k="showLegend" checked /> Exibir legenda
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-          <input type="checkbox" data-k="showLabels" /> Exibir rótulos
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;">
-          <input type="checkbox" data-k="smooth" checked /> Suavizar curvas
-        </label>
-      `;
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        panel.style.display = panel.style.display === "none" ? "block" : "none";
-      };
-      panel.querySelectorAll("select, input").forEach((el) => {
-        el.onchange = () => {
-          const k = el.getAttribute("data-k");
-          this._pluginConfig[k] =
-            el.type === "checkbox"
-              ? el.checked
-              : k === "decimals"
-                ? Number(el.value)
-                : el.value;
-          if (this._lastView) this.draw(this._lastView);
-        };
-      });
-      this.appendChild(btn);
-      this.appendChild(panel);
+      this._pluginConfig = { ...defaultPluginStyleConfig(), ...(this._pluginConfig || {}) };
+      mountEChartsStylePanel(this);
     }
 
-    async save() {
-      return { ...this._pluginConfig };
+    save() {
+      try {
+        return JSON.parse(JSON.stringify(this._pluginConfig || defaultPluginStyleConfig()));
+      } catch (_) {
+        return { ...defaultPluginStyleConfig(), ...(this._pluginConfig || {}) };
+      }
     }
 
-    async restore(config) {
+    restore(config) {
       if (config && typeof config === "object") {
-        this._pluginConfig = { ...this._pluginConfig, ...config };
+        const nextSeries =
+          config.seriesStyles && typeof config.seriesStyles === "object"
+            ? JSON.parse(JSON.stringify(config.seriesStyles))
+            : this._pluginConfig?.seriesStyles && typeof this._pluginConfig.seriesStyles === "object"
+              ? { ...this._pluginConfig.seriesStyles }
+              : {};
+        this._pluginConfig = {
+          ...defaultPluginStyleConfig(),
+          ...(this._pluginConfig || {}),
+          ...config,
+          seriesStyles: nextSeries,
+        };
+      }
+      if (typeof this._refreshStylePanel === "function") {
+        this._refreshStylePanel();
       }
       if (this._lastView) {
-        await this.draw(this._lastView);
+        void this.draw(this._lastView);
       }
     }
   }

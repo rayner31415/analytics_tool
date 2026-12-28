@@ -12,9 +12,13 @@ from perspective_ws import PerspectiveManager
 from views.data.router import router as data_router
 from views.data_sync.router import router as data_sync_router
 from views.data_sync.scheduler import sync_scheduler
+from views.forecast.router import router as forecast_router
 from views.inflation.router import router as inflation_router
 from views.insights.router import router as insights_router
 from views.mcp.router import router as mcp_router
+from views.notebooks.router import router as notebooks_router
+from views.notebooks.scheduler import notebook_scheduler
+from views.notebooks.schedules_router import router as notebook_schedules_router
 from views.reports.router import router as reports_router
 from views.sql_assistant.router import router as sql_assistant_router
 from views.statistics.router import router as statistics_router
@@ -24,9 +28,11 @@ from views.visual_assistant.router import router as visual_assistant_router
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     sync_scheduler.start()
+    notebook_scheduler.start()
     try:
         yield
     finally:
+        await notebook_scheduler.stop()
         await sync_scheduler.stop()
 
 
@@ -87,9 +93,12 @@ perspective_manager = PerspectiveManager(repository)
 
 app.include_router(data_router)
 app.include_router(data_sync_router)
+app.include_router(forecast_router)
 app.include_router(inflation_router)
 app.include_router(insights_router)
 app.include_router(mcp_router)
+app.include_router(notebook_schedules_router)
+app.include_router(notebooks_router)
 app.include_router(reports_router)
 app.include_router(sql_assistant_router)
 app.include_router(statistics_router)

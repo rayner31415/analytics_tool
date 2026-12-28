@@ -1,5 +1,6 @@
 import 'package:animated_tree_view/animated_tree_view.dart';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 
 import '../../../core/theme/app_tokens.dart';
 
@@ -11,10 +12,12 @@ class ReportsTreeSidebar extends StatefulWidget {
     super.key,
     required this.reports,
     required this.isLoading,
+    this.notebooks = const [],
     this.onTabDragStateChanged,
   });
 
   final List<Map<String, Object?>> reports;
+  final List<Map<String, dynamic>> notebooks;
   final bool isLoading;
   final ValueChanged<bool>? onTabDragStateChanged;
 
@@ -67,7 +70,7 @@ class _ReportsTreeSidebarState extends State<ReportsTreeSidebar> {
             const Divider(height: 1),
             Expanded(
               child: widget.isLoading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const TreeSkeleton(itemCount: 7)
                   : _collapsed
                   ? _buildCompactList(theme)
                   : _buildTree(theme),
@@ -135,6 +138,70 @@ class _ReportsTreeSidebarState extends State<ReportsTreeSidebar> {
       root.add(repNode);
     }
 
+    for (final nb in widget.notebooks) {
+      final nbId = nb['id'];
+      final nbTitle = '${nb['title'] ?? 'Notebook'}';
+      final kernel = '${nb['kernel'] ?? 'python'}';
+      final nbJson = nb['nbformat_json'] is Map
+          ? Map<String, dynamic>.from(nb['nbformat_json'] as Map)
+          : const <String, dynamic>{};
+      final rawCells = nbJson['cells'] is List ? nbJson['cells'] as List : const [];
+      final nbNode = TreeNode<Map<String, Object?>>(
+        key: 'nb_$nbId',
+        data: {'kind': 'notebook', 'title': nbTitle, 'kernel': kernel},
+      );
+      for (var i = 0; i < rawCells.length; i++) {
+        final rawCell = rawCells[i];
+        if (rawCell is! Map) continue;
+        final cell = Map<String, dynamic>.from(rawCell);
+        final cellType = '${cell['cell_type'] ?? 'code'}';
+        final meta = cell['metadata'] is Map
+            ? Map<String, dynamic>.from(cell['metadata'] as Map)
+            : const <String, dynamic>{};
+        final srcRaw = cell['source'];
+        final src = srcRaw is List
+            ? srcRaw.map((e) => e.toString()).join()
+            : (srcRaw?.toString() ?? '');
+        if (cellType == 'markdown' && src.trim().isEmpty) continue;
+        final outputs = cell['outputs'] is List ? cell['outputs'] as List : const [];
+        final customTitle = (meta['widget_title'] ?? '').toString().trim();
+        final widgetTitle = customTitle.isNotEmpty
+            ? customTitle
+            : (cellType == 'markdown' ? 'Markdown ${i + 1}' : 'Widget ${i + 1}');
+        final cellId = '${cell['id'] ?? 'cell-${i + 1}'}';
+        final cfg = cellType == 'markdown'
+            ? <String, Object?>{
+                'type': 'notebook_markdown',
+                'notebook_id': nbId,
+                'cell_id': cellId,
+                'kernel': kernel,
+                'markdown': src,
+              }
+            : <String, Object?>{
+                'type': 'notebook_output',
+                'notebook_id': nbId,
+                'cell_id': cellId,
+                'kernel': kernel,
+                'source': src,
+                'outputs': outputs,
+              };
+        nbNode.add(
+          TreeNode<Map<String, Object?>>(
+            key: 'nbwidget_${nbId}_$cellId',
+            data: {
+              'kind': 'tab',
+              'title': widgetTitle,
+              'table_name': 'notebook_$nbId',
+              'perspective_config': cfg,
+            },
+          ),
+        );
+      }
+      if (nbNode.childrenAsList.isNotEmpty) {
+        root.add(nbNode);
+      }
+    }
+
     if (root.childrenAsList.isEmpty) {
       return Center(
         child: Padding(
@@ -156,6 +223,24 @@ class _ReportsTreeSidebarState extends State<ReportsTreeSidebar> {
       builder: (context, node) {
         final data = node.data;
         if (data == null) return const SizedBox.shrink();
+        if (data['kind'] == 'notebook') {
+          return ListTile(
+            dense: true,
+            leading: Icon(
+              Icons.science_outlined,
+              size: 16,
+              color: theme.colorScheme.secondary,
+            ),
+            title: Text(
+              '${data['title']}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          );
+        }
+
         if (data['kind'] == 'report') {
           return ListTile(
             dense: true,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../data/repositories/accounts_repository.dart';
 import '../../../data/repositories/auth_repository.dart';
+import '../../../data/services/core_django_client.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/locale_controller.dart';
 import '../theme/app_colors.dart';
@@ -20,6 +21,7 @@ class AppTopBar extends StatelessWidget {
     required this.onMenuPressed,
     required this.onOpenSettings,
     required this.onSearchSubmitted,
+    this.coreDjangoClient,
     this.isCompact = false,
   });
 
@@ -30,6 +32,7 @@ class AppTopBar extends StatelessWidget {
   final VoidCallback onMenuPressed;
   final VoidCallback onOpenSettings;
   final ValueChanged<String> onSearchSubmitted;
+  final CoreDjangoClient? coreDjangoClient;
   final bool isCompact;
 
   @override
@@ -41,6 +44,7 @@ class AppTopBar extends StatelessWidget {
         authRepository: authRepository,
         themeController: themeController,
         localeController: localeController,
+        coreDjangoClient: coreDjangoClient,
         onMenuPressed: onMenuPressed,
         onOpenSettings: onOpenSettings,
         onSearchSubmitted: onSearchSubmitted,
@@ -157,6 +161,7 @@ class AppTopBar extends StatelessWidget {
             onPressed: () => BackgroundPickerDialog.show(
               context,
               themeController: themeController,
+              coreDjangoClient: coreDjangoClient,
             ),
             icon: const Icon(Icons.wallpaper_outlined),
           ),
@@ -197,12 +202,14 @@ class _CompactGmailSearchHeader extends StatelessWidget {
     required this.onMenuPressed,
     required this.onOpenSettings,
     required this.onSearchSubmitted,
+    this.coreDjangoClient,
   });
 
   final AuthRepository authRepository;
   final ThemeController themeController;
   final LocaleController localeController;
   final VoidCallback onMenuPressed;
+  final CoreDjangoClient? coreDjangoClient;
   final VoidCallback onOpenSettings;
   final ValueChanged<String> onSearchSubmitted;
 
@@ -255,6 +262,7 @@ class _CompactGmailSearchHeader extends StatelessWidget {
               onPressed: () => BackgroundPickerDialog.show(
                 context,
                 themeController: themeController,
+                coreDjangoClient: coreDjangoClient,
               ),
               icon: const Icon(Icons.wallpaper_outlined, size: 20),
             ),

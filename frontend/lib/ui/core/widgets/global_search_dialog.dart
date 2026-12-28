@@ -8,6 +8,7 @@ import '../../../data/services/core_django_client.dart';
 import 'dashboard_icon_picker.dart';
 
 import '../l10n/app_localizations.dart';
+import 'skeleton_loader.dart';
 /// Modular system-wide search dialog powered by Flutter GenUI SDK.
 class GlobalSearchDialog extends StatefulWidget {
   const GlobalSearchDialog({
@@ -170,7 +171,7 @@ class _GlobalSearchDialogState extends State<GlobalSearchDialog> {
         width: 560,
         height: 440,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const ListSkeleton(itemCount: 7, dense: true)
             : _error != null
                 ? Center(child: Text('Erro na busca: $_error'))
                 : total == 0

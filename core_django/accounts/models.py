@@ -837,3 +837,116 @@ def _cleanup_workspace_file_on_delete(sender, instance, **kwargs):
 
 
 post_delete.connect(_cleanup_workspace_file_on_delete, sender=NotebookWorkspaceFile)
+
+
+class NotebookSchedule(models.Model):
+    """Scheduled periodic execution definition for a NotebookDocument."""
+
+    SCHEDULE_TYPE_CHOICES = [
+        ("interval", "Intervalo (minutos)"),
+        ("daily", "Diário (HH:MM UTC)"),
+    ]
+
+    STATUS_CHOICES = [
+        ("idle", "Idle"),
+        ("success", "Success"),
+        ("error", "Error"),
+        ("blocked", "Blocked"),
+        ("skipped", "Skipped"),
+    ]
+
+    notebook = models.ForeignKey(
+        NotebookDocument,
+        on_delete=models.CASCADE,
+        related_name="schedules",
+    )
+    owner = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="notebook_schedules",
+    )
+    name = models.CharField(max_length=120)
+    schedule_type = models.CharField(
+        max_length=16, choices=SCHEDULE_TYPE_CHOICES, default="interval"
+    )
+    frequency_minutes = models.PositiveIntegerField(default=60)
+    time_of_day = models.CharField(max_length=8, blank=True, null=True)
+    timeout_seconds = models.PositiveIntegerField(default=60)
+    is_active = models.BooleanField(default=True)
+    next_run_at = models.DateTimeField(blank=True, null=True, db_index=True)
+    last_run_at = models.DateTimeField(blank=True, null=True)
+    last_status = models.CharField(
+        max_length=16, choices=STATUS_CHOICES, default="idle"
+    )
+    last_duration_ms = models.FloatField(blank=True, null=True)
+    last_error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"{self.name} (nb={self.notebook_id}, {self.schedule_type})"
+
+
+class NotebookScheduleRun(models.Model):
+    """Execution history entry for a scheduled or manual NotebookSchedule run."""
+
+    TRIGGER_CHOICES = [
+        ("scheduled", "Scheduled"),
+        ("manual", "Manual"),
+    ]
+
+    schedule = models.ForeignKey(
+        NotebookSchedule,
+        on_delete=models.CASCADE,
+        related_name="runs",
+    )
+    trigger = models.CharField(
+        max_length=16, choices=TRIGGER_CHOICES, default="scheduled"
+    )
+    status = models.CharField(max_length=16, default="success")
+    cells_total = models.PositiveIntegerField(default=0)
+    cells_ok = models.PositiveIntegerField(default=0)
+    cells_error = models.PositiveIntegerField(default=0)
+    duration_ms = models.FloatField(default=0.0)
+    error_summary = models.TextField(blank=True, default="")
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-started_at"]
+
+    def __str__(self) -> str:
+        return f"{self.schedule_id} ({self.status}) @ {self.started_at}"
+
+
+class AccessProfile(models.Model):
+    """Modular RBAC access profile assignable to multiple users (M2M).
+
+    A user's effective access is the union of all active assigned profiles:
+    - `allowed_modules`: frontend/backend module route keys (e.g. `["/dashboard", "/notebooks"]` or `["*"]`).
+    - `allowed_tables`: DuckDB table names (or `["*"]` for all tables).
+    - `permissions`: map of action permission booleans (e.g. `{"can_edit_dashboards": True}`).
+    """
+
+    name = models.CharField(max_length=120, unique=True)
+    description = models.TextField(blank=True, default="")
+    is_active = models.BooleanField(default=True)
+    allowed_modules = models.JSONField(default=list, blank=True)
+    allowed_tables = models.JSONField(default=list, blank=True)
+    permissions = models.JSONField(default=dict, blank=True)
+    users = models.ManyToManyField(
+        User,
+        blank=True,
+        related_name="access_profiles",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name

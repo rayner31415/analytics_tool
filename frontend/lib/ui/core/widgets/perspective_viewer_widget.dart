@@ -5,6 +5,9 @@ import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import '../l10n/app_localizations.dart';
+import 'perspective_filter_bar.dart';
+
 @JS('perspectiveBridge')
 external _PerspectiveBridge? get _bridge;
 
@@ -22,6 +25,13 @@ extension _PerspectiveBridgeExt on _PerspectiveBridge {
   external JSPromise<JSAny?> restoreWorkspace(JSObject handle, JSObject config);
   external JSPromise<JSAny?> restoreConfig(JSObject handle, JSObject config);
   external JSPromise<JSString> saveConfig(JSObject handle);
+  external JSPromise<JSString> getColumns(JSObject handle);
+  external JSPromise<JSString> getSchema(JSObject handle);
+  external JSPromise<JSString> getDistinctValues(
+    JSObject handle,
+    String column, [
+    int? maxValues,
+  ]);
   external JSPromise<JSString> saveWorkspace(JSObject handle);
   external JSPromise<JSAny?> reset(JSObject handle, bool all);
   external JSPromise<JSAny?> toggleConfig(JSObject handle, [bool? force]);
@@ -131,7 +141,12 @@ class PerspectiveViewerWidget extends StatefulWidget {
     this.lightTheme = 'Pro Light',
     this.darkTheme = 'Pro Dark',
     this.interactive = true,
+    this.showFilterBar = true,
+    this.initialFilterBarExpanded = false,
+    this.columns,
+    this.defaultSettingsOpen,
     this.onConfigChanged,
+    this.onDataUpdated,
   });
 
   /// Tabular data as `List<Map<String, Object?>>` or a CSV `String`.
@@ -152,8 +167,23 @@ class PerspectiveViewerWidget extends StatefulWidget {
   /// Whether the underlying HTML element accepts pointer events.
   final bool interactive;
 
+  /// Shows the integrated search and dynamic filter toggle bar above the viewer.
+  final bool showFilterBar;
+
+  /// Whether the filter bar starts expanded (`true` recommended for authoring screens).
+  final bool initialFilterBarExpanded;
+
+  /// Optional explicit column list (otherwise auto-detected from Perspective).
+  final List<String>? columns;
+
+  /// If explicitly `false`, forces Perspective's settings sidebar closed on load.
+  final bool? defaultSettingsOpen;
+
   /// Called whenever the user changes the Perspective viewer configuration.
   final ValueChanged<Map<String, Object?>>? onConfigChanged;
+
+  /// Called whenever the underlying Perspective table data is edited.
+  final VoidCallback? onDataUpdated;
 
   @override
   State<PerspectiveViewerWidget> createState() =>
@@ -172,6 +202,26 @@ class _PerspectiveViewerWidgetState extends State<PerspectiveViewerWidget> {
   bool _lastIsDark = false;
   Color? _lastPrimary;
   Color? _lastSurface;
+  bool _filterBarExpanded = false;
+  List<String> _discoveredColumns = const [];
+  Map<String, String> _schema = const {};
+  List<PerspectiveFilterRule> _filters = const [];
+  String? _searchColumn;
+  String _searchQuery = '';
+
+  List<String> get _effectiveColumns {
+    if (widget.columns != null && widget.columns!.isNotEmpty) {
+      return widget.columns!;
+    }
+    if (_discoveredColumns.isNotEmpty) {
+      return _discoveredColumns;
+    }
+    if (widget.data is List<Map<String, Object?>> &&
+        (widget.data as List<Map<String, Object?>>).isNotEmpty) {
+      return (widget.data as List<Map<String, Object?>>).first.keys.toList();
+    }
+    return const [];
+  }
 
   String _toCssRgba(Color color) {
     final r = (color.r * 255).round();
@@ -193,6 +243,8 @@ class _PerspectiveViewerWidgetState extends State<PerspectiveViewerWidget> {
   @override
   void initState() {
     super.initState();
+    _filterBarExpanded = widget.initialFilterBarExpanded;
+    _filters = PerspectiveFilterRule.extractFromConfig(widget.config);
     _viewType = 'perspective-viewer-${_nextViewId++}';
     _container = web.HTMLDivElement()
       ..style.width = '100%'
@@ -235,6 +287,8 @@ class _PerspectiveViewerWidgetState extends State<PerspectiveViewerWidget> {
     _lastSurface = scheme.surface;
     final initialConfig = <String, Object?>{
       if (widget.config != null) ...widget.config!,
+      if (widget.defaultSettingsOpen != null)
+        'settings': widget.defaultSettingsOpen,
       'theme': _lastIsDark ? widget.darkTheme : widget.lightTheme,
     };
 
@@ -250,6 +304,11 @@ class _PerspectiveViewerWidgetState extends State<PerspectiveViewerWidget> {
                       .cast<String, Object?>();
                   widget.onConfigChanged?.call(decoded);
                 }).toJS,
+              if (widget.onDataUpdated != null)
+                'onDataUpdate': (() {
+                  if (!mounted) return;
+                  widget.onDataUpdated?.call();
+                }).toJS,
             }.jsify()
             as JSObject;
     debugPrint('createViewer Lasqueira');
@@ -262,6 +321,13 @@ class _PerspectiveViewerWidgetState extends State<PerspectiveViewerWidget> {
 
     _handle = handle;
     widget.controller?._attach(handle);
+    _refreshColumns(handle);
+    if (widget.defaultSettingsOpen == false) {
+      try {
+        await bridge.toggleConfig(handle, false).toDart;
+      } catch (_) {}
+      if (!mounted) return;
+    }
 
     // Re-sync theme/palette if ThemeController finished extracting colors while
     // createViewer was awaiting (during which didChangeDependencies exited early).
@@ -325,12 +391,91 @@ class _PerspectiveViewerWidgetState extends State<PerspectiveViewerWidget> {
 
     if (!identical(widget.data, oldWidget.data)) {
       _bridge?.updateData(h, widget.data.jsify());
+      _refreshColumns(h);
     }
 
     if (widget.config != null && widget.config != oldWidget.config) {
+      _filters = PerspectiveFilterRule.extractFromConfig(widget.config);
       _bridge?.restoreWorkspace(h, widget.config!.jsify() as JSObject);
-      //_bridge?.restoreConfig(h, widget.config!.jsify() as JSObject);
     }
+  }
+
+  Future<void> _refreshColumns(JSObject handle) async {
+    try {
+      final results = await Future.wait([
+        _bridge?.getColumns(handle).toDart ?? Future.value('[]'.toJS),
+        _bridge?.getSchema(handle).toDart ?? Future.value('{}'.toJS),
+      ]);
+      final colsRaw = results[0].toDart;
+      final schemaRaw = results[1].toDart;
+      final decodedCols = jsonDecode(colsRaw);
+      final decodedSchema = jsonDecode(schemaRaw);
+      final nextSchema = <String, String>{};
+      if (decodedSchema is Map) {
+        for (final entry in decodedSchema.entries) {
+          nextSchema[entry.key.toString()] = entry.value.toString().toLowerCase();
+        }
+      }
+      if (decodedCols is List && mounted) {
+        final cols = decodedCols
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        if (cols.isNotEmpty) {
+          setState(() {
+            _discoveredColumns = cols;
+            _schema = nextSchema;
+            if (_searchColumn == null || !cols.contains(_searchColumn)) {
+              _searchColumn = cols.first;
+            }
+            if (widget.config != null) {
+              _filters = PerspectiveFilterRule.extractFromConfig(
+                widget.config,
+                schema: nextSchema,
+              );
+            }
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<List<String>> _loadDistinctValues(String column) async {
+    final h = _handle;
+    if (h == null || _bridge == null) return const [];
+    try {
+      final raw = (await _bridge!.getDistinctValues(h, column, 200).toDart).toDart;
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.map((e) => e.toString()).toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<void> _applyFilters() async {
+    final h = _handle;
+    if (h == null || _bridge == null) return;
+    final cols = _effectiveColumns;
+    final searchCol =
+        (_searchColumn != null && cols.contains(_searchColumn))
+            ? _searchColumn
+            : (cols.isNotEmpty ? cols.first : null);
+    final combined = <List<Object?>>[
+      for (final f in _filters) ...f.toPerspectiveFilters(),
+      if (searchCol != null && _searchQuery.trim().isNotEmpty)
+        [searchCol, 'contains', _searchQuery.trim()],
+    ];
+    try {
+      await _bridge!
+          .restoreConfig(h, {'filter': combined}.jsify() as JSObject)
+          .toDart;
+      if (widget.onConfigChanged != null) {
+        final raw = (await _bridge!.saveConfig(h).toDart).toDart;
+        final decoded = (jsonDecode(raw) as Map).cast<String, Object?>();
+        widget.onConfigChanged?.call(decoded);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -352,6 +497,126 @@ class _PerspectiveViewerWidgetState extends State<PerspectiveViewerWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return HtmlElementView(viewType: _viewType);
+    if (!widget.showFilterBar) {
+      return HtmlElementView(viewType: _viewType);
+    }
+
+    final cs = Theme.of(context).colorScheme;
+    final activeCount =
+        _filters.length + (_searchQuery.trim().isNotEmpty ? 1 : 0);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerLowest,
+            border: Border(
+              bottom: BorderSide(
+                color: cs.outlineVariant.withValues(alpha: 0.3),
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => setState(
+                  () => _filterBarExpanded = !_filterBarExpanded,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _filterBarExpanded
+                            ? Icons.filter_alt_off_outlined
+                            : Icons.filter_alt_outlined,
+                        size: 14,
+                        color: activeCount > 0 ? cs.primary : cs.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        activeCount > 0
+                            ? '${AppLocalizations.tr('Filtros')} ($activeCount)'
+                            : AppLocalizations.tr('Buscar / Filtros'),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: activeCount > 0
+                              ? cs.primary
+                              : cs.onSurfaceVariant,
+                          fontWeight: activeCount > 0
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Spacer(),
+              if (activeCount > 0)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 22),
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _filters = const [];
+                      _searchQuery = '';
+                    });
+                    _applyFilters();
+                  },
+                  child: Text(
+                    AppLocalizations.tr('Limpar'),
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (_filterBarExpanded)
+          PerspectiveFilterBar(
+            columns: _effectiveColumns,
+            schema: _schema,
+            onLoadDistinctValues: _loadDistinctValues,
+            searchColumn: _searchColumn,
+            searchQuery: _searchQuery,
+            filters: _filters,
+            onSearchColumnChanged: (col) {
+              setState(() => _searchColumn = col);
+              if (_searchQuery.trim().isNotEmpty) _applyFilters();
+            },
+            onSearchChanged: (q) {
+              setState(() => _searchQuery = q);
+              _applyFilters();
+            },
+            onAddFilter: (rule) {
+              setState(() => _filters = [..._filters, rule]);
+              _applyFilters();
+            },
+            onRemoveFilter: (idx) {
+              final next = [..._filters]..removeAt(idx);
+              setState(() => _filters = next);
+              _applyFilters();
+            },
+            onClearAll: () {
+              setState(() {
+                _filters = const [];
+                _searchQuery = '';
+              });
+              _applyFilters();
+            },
+          ),
+        Expanded(child: HtmlElementView(viewType: _viewType)),
+      ],
+    );
   }
 }

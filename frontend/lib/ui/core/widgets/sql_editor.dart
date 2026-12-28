@@ -17,6 +17,7 @@ extension _Cm6SqlEditorBridgeExt on _Cm6SqlEditorBridge {
   external void setDark(JSObject view, bool isDark);
   external void setPalette(JSObject view, JSObject palette);
   external void setReadOnly(JSObject view, bool readOnly);
+  external void setLanguage(JSObject view, String language);
   external void destroy(JSObject view);
 }
 
@@ -31,6 +32,9 @@ class SqlEditor extends StatefulWidget {
     this.language = 'sql',
     this.onChanged,
     this.onExecute,
+    this.onComplete,
+    this.onCompletionOpenChange,
+    this.onFocus,
     this.readOnly = false,
   });
 
@@ -45,6 +49,15 @@ class SqlEditor extends StatefulWidget {
 
   /// Called when the user presses Ctrl+Enter (or Cmd+Enter on macOS).
   final ValueChanged<String>? onExecute;
+
+  /// Optional async contextual autocomplete callback returning JSON `{from, items}`.
+  final Future<String> Function(String code, int cursorPos)? onComplete;
+
+  /// Called when the autocomplete dropdown opens or closes.
+  final ValueChanged<bool>? onCompletionOpenChange;
+
+  /// Called when the user clicks or focuses inside the CodeMirror editor.
+  final VoidCallback? onFocus;
 
   /// Whether the editor is read-only.
   final bool readOnly;
@@ -123,6 +136,21 @@ class _SqlEditorState extends State<SqlEditor> {
           _lastEmittedValue = sql;
           widget.onExecute?.call(sql);
         }).toJS,
+      if (widget.onComplete != null)
+        'onComplete': ((String code, int cursorPos) {
+          return widget
+              .onComplete!(code, cursorPos)
+              .then((jsonStr) => jsonStr.toJS)
+              .toJS;
+        }).toJS,
+      if (widget.onCompletionOpenChange != null)
+        'onCompletionOpenChange': ((bool isOpen) {
+          widget.onCompletionOpenChange?.call(isOpen);
+        }).toJS,
+      if (widget.onFocus != null)
+        'onFocus': (() {
+          widget.onFocus?.call();
+        }).toJS,
     }.jsify() as JSObject;
 
     _editorView = bridge.create(_container, options);
@@ -160,6 +188,10 @@ class _SqlEditorState extends State<SqlEditor> {
 
     if (widget.readOnly != oldWidget.readOnly) {
       _cm6Bridge?.setReadOnly(view, widget.readOnly);
+    }
+
+    if (widget.language != oldWidget.language) {
+      _cm6Bridge?.setLanguage(view, widget.language);
     }
   }
 

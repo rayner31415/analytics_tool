@@ -5,6 +5,7 @@ import '../../../../domain/models/managed_user.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_dropdown_menu.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../../core/widgets/section_card.dart';
 import '../../../core/widgets/status_badge.dart';
@@ -275,9 +276,12 @@ class _UsersViewState extends State<UsersView> {
                   ),
                   const SizedBox(height: AppTokens.space16),
                   if (vm.isLoading && vm.totalCount == 0)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: AppTokens.space48),
-                      child: Center(child: CircularProgressIndicator()),
+                    const SizedBox(
+                      height: 360,
+                      child: ListSkeleton(
+                        itemCount: 6,
+                        showTrailing: true,
+                      ),
                     )
                   else if (vm.errorMessage != null)
                     EmptyStateView(

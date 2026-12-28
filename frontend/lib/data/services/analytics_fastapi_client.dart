@@ -18,7 +18,7 @@ class AnalyticsFastApiClient {
   })  : _authClient = authClient,
         _dio = Dio(
           BaseOptions(
-            baseUrl: baseUrl,
+            baseUrl: baseUrl.replaceAll(RegExp(r'/+$'), ''),
             connectTimeout: const Duration(seconds: 15),
             receiveTimeout: const Duration(seconds: 30),
             headers: {'Content-Type': 'application/json'},
@@ -333,5 +333,244 @@ class AnalyticsFastApiClient {
     Map<String, Object?> payload,
   ) =>
       _systemPost('/api/data-sync/run', payload);
+
+  Future<Map<String, dynamic>> validateBackgroundImage({
+    required String filename,
+    required String imageBase64,
+    required String mimeType,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/system/validate-background-image',
+      data: {
+        'filename': filename,
+        'image_base64': imageBase64,
+        'mime_type': mimeType,
+      },
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<List<Map<String, dynamic>>> listNotebookKernels() async {
+    final resp = await _dio.get<Map<String, dynamic>>('/api/notebooks/kernels');
+    final raw = resp.data?['kernels'];
+    if (raw is List) {
+      return raw
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<Map<String, dynamic>> executeNotebookCell({
+    required String notebookId,
+    required String kernel,
+    required String code,
+    int timeoutSeconds = 60,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/notebooks/execute',
+      data: {
+        'notebook_id': notebookId,
+        'kernel': kernel,
+        'code': code,
+        'timeout_seconds': timeoutSeconds,
+      },
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> restartNotebookKernel({
+    required String notebookId,
+    required String kernel,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/notebooks/restart',
+      data: {
+        'notebook_id': notebookId,
+        'kernel': kernel,
+      },
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> triggerNotebookWidgetEvent({
+    required String notebookId,
+    required String widgetId,
+    String eventType = 'change',
+    dynamic value,
+    Map<String, dynamic>? values,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/notebooks/widget-event',
+      data: {
+        'notebook_id': notebookId,
+        'widget_id': widgetId,
+        'event_type': eventType,
+        'value': value,
+        'values': ?values,
+      },
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> completeNotebookCode({
+    required String notebookId,
+    required String kernel,
+    required String code,
+    required int cursorPos,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/notebooks/complete',
+      data: {
+        'notebook_id': notebookId,
+        'kernel': kernel,
+        'code': code,
+        'cursor_pos': cursorPos,
+      },
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> getForecastTables() async {
+    final resp = await _dio.get<Map<String, dynamic>>('/api/forecast/tables');
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> getForecastColumns(String table) async {
+    final resp = await _dio.get<Map<String, dynamic>>(
+      '/api/forecast/columns',
+      queryParameters: {'table': table},
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> runLstmForecast({
+    required String table,
+    required String dateCol,
+    required String targetCol,
+    String agg = 'sum',
+    String? groupCol,
+    String? groupValue,
+    int lookback = 7,
+    int horizon = 12,
+    int epochs = 35,
+    int hiddenSize = 16,
+    double learningRate = 0.01,
+    double valRatio = 0.2,
+    int patience = 12,
+    bool useLogTransform = false,
+    bool useDifferencing = false,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/forecast/run',
+      data: {
+        'table': table,
+        'date_col': dateCol,
+        'target_col': targetCol,
+        'agg': agg,
+        if (groupCol != null && groupCol.isNotEmpty) 'group_col': groupCol,
+        if (groupValue != null && groupValue.isNotEmpty)
+          'group_value': groupValue,
+        'lookback': lookback,
+        'horizon': horizon,
+        'epochs': epochs,
+        'hidden_size': hiddenSize,
+        'learning_rate': learningRate,
+        'val_ratio': valRatio,
+        'patience': patience,
+        'use_log_transform': useLogTransform,
+        'use_differencing': useDifferencing,
+      },
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<List<Map<String, dynamic>>> listSavedForecastModels() async {
+    final resp = await _dio.get<Map<String, dynamic>>('/api/forecast/models');
+    final raw = (resp.data?['models'] as List?) ?? const [];
+    return raw.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+  }
+
+  Future<Map<String, dynamic>> saveForecastModel(
+    Map<String, dynamic> payload,
+  ) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/forecast/models',
+      data: payload,
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> predictWithSavedModel(
+    String modelId, {
+    int? horizon,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/forecast/models/$modelId/predict',
+      data: horizon != null ? {'horizon': horizon} : const {},
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<void> deleteSavedForecastModel(String modelId) async {
+    await _dio.delete<void>('/api/forecast/models/$modelId');
+  }
+
+  // --- Notebook Scheduled Execution ---
+
+  Future<List<Map<String, dynamic>>> listNotebookSchedules({
+    String? notebookId,
+  }) async {
+    final resp = await _dio.get<Map<String, dynamic>>(
+      '/api/notebooks/schedules',
+      queryParameters: notebookId != null ? {'notebook_id': notebookId} : null,
+    );
+    final raw = (resp.data?['schedules'] as List?) ?? const [];
+    return raw.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+  }
+
+  Future<Map<String, dynamic>> createNotebookSchedule(
+    Map<String, dynamic> payload,
+  ) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/notebooks/schedules',
+      data: payload,
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> toggleNotebookSchedule(String scheduleId) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/notebooks/schedules/$scheduleId/toggle',
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> runNotebookScheduleNow(String scheduleId) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/notebooks/schedules/$scheduleId/run',
+    );
+    return Map<String, dynamic>.from(resp.data ?? const {});
+  }
+
+  Future<void> deleteNotebookSchedule(String scheduleId) async {
+    await _dio.delete<void>('/api/notebooks/schedules/$scheduleId');
+  }
+
+  Future<List<Map<String, dynamic>>> listNotebookScheduleRuns({
+    String? scheduleId,
+    int limit = 50,
+  }) async {
+    final path = scheduleId != null
+        ? '/api/notebooks/schedules/$scheduleId/runs'
+        : '/api/notebooks/schedules/runs/all';
+    final resp = await _dio.get<Map<String, dynamic>>(
+      path,
+      queryParameters: {'limit': limit},
+    );
+    final raw = (resp.data?['runs'] as List?) ?? const [];
+    return raw.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+  }
 }
 

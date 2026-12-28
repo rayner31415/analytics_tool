@@ -7,6 +7,7 @@ import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/echarts_view.dart';
 import '../../../core/widgets/skeleton_loader.dart';
+import '../widgets/audit_logs_multitab_card.dart';
 
 enum _AuditViewMode { global, detail }
 
@@ -26,23 +27,14 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
   _AuditViewMode _mode = _AuditViewMode.global;
 
   bool _loading = false;
-  bool _loadingLogs = false;
   bool _loadingActivity = false;
   String? _error;
 
   Map<String, Object?> _summary = const {};
 
-  // Global audit logs state
-  final TextEditingController _logSearchCtrl = TextEditingController();
-  String _logSearch = '';
-  String _methodFilter = 'ALL';
-  int _logsPage = 1;
-  PaginatedResponse _logs = const PaginatedResponse(
-    items: [],
-    count: 0,
-    hasNext: false,
-    hasPrevious: false,
-  );
+  final GlobalKey<AuditLogsMultitabCardState> _multitabKey =
+      GlobalKey<AuditLogsMultitabCardState>();
+  bool _showMethodChart = false;
 
   // User detail state
   final TextEditingController _userSearchCtrl = TextEditingController();
@@ -58,8 +50,6 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
   int? _selectedUserId;
   Map<String, Object?>? _selectedActivity;
 
-  static const _httpMethods = ['ALL', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
-
   @override
   void initState() {
     super.initState();
@@ -70,7 +60,6 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
 
   @override
   void dispose() {
-    _logSearchCtrl.dispose();
     _userSearchCtrl.dispose();
     _detailSearchCtrl.dispose();
     super.dispose();
@@ -84,20 +73,15 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
     try {
       final results = await Future.wait([
         widget.authClient.getAuditSummary(),
-        widget.authClient.getAuditLogs(
-          page: _logsPage,
-          search: _logSearch,
-          method: _methodFilter,
-        ),
         widget.authClient.getUsers(page: 1, search: _userSearch),
       ]);
       if (!mounted) return;
-      final usersResp = results[2] as PaginatedResponse;
+      final usersResp = results[1] as PaginatedResponse;
       setState(() {
         _summary = results[0] as Map<String, Object?>;
-        _logs = results[1] as PaginatedResponse;
         _users = usersResp;
       });
+      _multitabKey.currentState?.refreshActiveTab();
       if (_selectedUserId == null && usersResp.items.isNotEmpty) {
         final firstId = usersResp.items.first['id'] as int?;
         if (firstId != null) {
@@ -109,24 +93,6 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
       setState(() => _error = 'Erro ao carregar auditoria: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _loadLogsOnly() async {
-    setState(() => _loadingLogs = true);
-    try {
-      final resp = await widget.authClient.getAuditLogs(
-        page: _logsPage,
-        search: _logSearch,
-        method: _methodFilter,
-      );
-      if (!mounted) return;
-      setState(() => _logs = resp);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = 'Erro ao filtrar logs: $e');
-    } finally {
-      if (mounted) setState(() => _loadingLogs = false);
     }
   }
 
@@ -257,6 +223,10 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
     addEntitySheet(
       'Dashboards',
       activity['dashboards_created'] as List? ?? const [],
+    );
+    addEntitySheet(
+      'Notebooks',
+      activity['notebooks_created'] as List? ?? const [],
     );
     addLogSheet('Páginas', activity['pages_accessed'] as List? ?? const []);
     addLogSheet(
@@ -461,276 +431,76 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
             );
           },
         ),
-        const SizedBox(height: 14),
-
-        // Chart + Global Audit Logs side-by-side
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Left: ECharts breakdown
-              SizedBox(
-                width: 340,
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Requisições por Método HTTP',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'Distribuição global de chamadas na API',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Expanded(
-                          child: EChartsView(
-                            option: _buildMethodChartOption(theme),
-                          ),
-                        ),
-                      ],
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: () =>
+                  setState(() => _showMethodChart = !_showMethodChart),
+              icon: Icon(
+                _showMethodChart
+                    ? Icons.expand_less_rounded
+                    : Icons.bar_chart_rounded,
+                size: 16,
+              ),
+              label: Text(
+                _showMethodChart
+                    ? 'Ocultar gráfico por método HTTP'
+                    : 'Mostrar gráfico por método HTTP',
+              ),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
+        ),
+        if (_showMethodChart) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 220,
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Requisições por Método HTTP',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
+                    Text(
+                      'Distribuição global de chamadas na API',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: EChartsView(
+                        option: _buildMethodChartOption(theme),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
 
-              // Right: Searchable Global Audit Logs
-              Expanded(
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLow,
-                          border: Border(
-                            bottom: BorderSide(
-                              color: scheme.outlineVariant.withValues(alpha: 0.45),
-                            ),
-                          ),
-                        ),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            SizedBox(
-                              width: 240,
-                              height: 36,
-                              child: TextField(
-                                controller: _logSearchCtrl,
-                                onSubmitted: (v) {
-                                  _logSearch = v.trim();
-                                  _logsPage = 1;
-                                  _loadLogsOnly();
-                                },
-                                decoration: InputDecoration(
-                                  hintText: 'Buscar e-mail, rota ou evento...',
-                                  prefixIcon: const Icon(
-                                    Icons.search_rounded,
-                                    size: 17,
-                                  ),
-                                  suffixIcon: _logSearch.isNotEmpty
-                                      ? IconButton(
-                                          icon: const Icon(
-                                            Icons.close_rounded,
-                                            size: 15,
-                                          ),
-                                          onPressed: () {
-                                            _logSearchCtrl.clear();
-                                            _logSearch = '';
-                                            _logsPage = 1;
-                                            _loadLogsOnly();
-                                          },
-                                        )
-                                      : null,
-                                  isDense: true,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            for (final m in _httpMethods)
-                              ChoiceChip(
-                                label: Text(m == 'ALL' ? 'Todos' : m),
-                                selected: _methodFilter == m,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _methodFilter = m;
-                                    _logsPage = 1;
-                                  });
-                                  _loadLogsOnly();
-                                },
-                              ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: _loadingLogs
-                            ? const Center(child: CircularProgressIndicator())
-                            : _logs.items.isEmpty
-                                ? const Center(
-                                    child: Text('Nenhum evento encontrado.'),
-                                  )
-                                : ListView.separated(
-                                    padding: const EdgeInsets.all(8),
-                                    itemCount: _logs.items.length,
-                                    separatorBuilder: (_, _) =>
-                                        const Divider(height: 1),
-                                    itemBuilder: (context, index) {
-                                      final log = _logs.items[index];
-                                      final method = '${log['method'] ?? 'GET'}';
-                                      final status =
-                                          (log['status_code'] as num?)?.toInt() ??
-                                              200;
-                                      final mColor = _methodColor(method);
-                                      final sColor = _statusColor(status);
-                                      final uid = (log['user'] as num?)?.toInt();
-
-                                      return ListTile(
-                                        dense: true,
-                                        leading: Container(
-                                          width: 54,
-                                          alignment: Alignment.center,
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: mColor.withValues(alpha: 0.15),
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: Text(
-                                            method,
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w800,
-                                              color: mColor,
-                                            ),
-                                          ),
-                                        ),
-                                        title: Text(
-                                          '${log['path'] ?? ''}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          '${log['user_email'] ?? 'Anônimo'} • ${log['event_type'] ?? 'api'} • ${_formatTimestamp(log['created_at'])}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 3,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: sColor.withValues(
-                                                  alpha: 0.15,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(999),
-                                              ),
-                                              child: Text(
-                                                '$status',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: sColor,
-                                                ),
-                                              ),
-                                            ),
-                                            if (uid != null)
-                                              IconButton(
-                                                tooltip: 'Ver detalhe do usuário',
-                                                icon: const Icon(
-                                                  Icons.person_search_rounded,
-                                                  size: 18,
-                                                ),
-                                                onPressed: () {
-                                                  setState(
-                                                    () => _mode =
-                                                        _AuditViewMode.detail,
-                                                  );
-                                                  _loadUserActivity(uid);
-                                                },
-                                              ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  ),
-                      ),
-                      // Pagination bar
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLow,
-                          border: Border(
-                            top: BorderSide(
-                              color: scheme.outlineVariant.withValues(alpha: 0.4),
-                            ),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Text(
-                              '${_logs.count} registros • Página $_logsPage',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              onPressed: _logs.hasPrevious
-                                  ? () {
-                                      _logsPage--;
-                                      _loadLogsOnly();
-                                    }
-                                  : null,
-                              icon: const Icon(Icons.chevron_left_rounded),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            IconButton(
-                              onPressed: _logs.hasNext
-                                  ? () {
-                                      _logsPage++;
-                                      _loadLogsOnly();
-                                    }
-                                  : null,
-                              icon: const Icon(Icons.chevron_right_rounded),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+        // Full-width Multitab Paginated Audit Logs
+        Expanded(
+          child: AuditLogsMultitabCard(
+            key: _multitabKey,
+            authClient: widget.authClient,
+            summary: _summary,
+            onInspectUser: (uid) {
+              setState(() => _mode = _AuditViewMode.detail);
+              _loadUserActivity(uid);
+            },
           ),
         ),
       ],
@@ -841,13 +611,13 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
           child: Card(
             clipBehavior: Clip.antiAlias,
             child: _loadingActivity
-                ? const Center(child: CircularProgressIndicator())
+                ? const DetailSkeleton(kpiCount: 4, showAvatar: true)
                 : activity == null
                     ? const Center(
                         child: Text('Selecione um usuário à esquerda.'),
                       )
                     : DefaultTabController(
-                        length: 5,
+                        length: 6,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -905,6 +675,13 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
                                             ),
                                             Chip(
                                               label: Text(
+                                                'Notebooks: ${stats['notebooks_count'] ?? 0}',
+                                              ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                            ),
+                                            Chip(
+                                              label: Text(
                                                 'Maliciosas: ${stats['malicious_count'] ?? 0}',
                                               ),
                                               visualDensity:
@@ -956,6 +733,7 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
                                 Tab(text: 'Consultas SQL'),
                                 Tab(text: 'Relatórios'),
                                 Tab(text: 'Dashboards'),
+                                Tab(text: 'Notebooks'),
                                 Tab(text: 'Páginas'),
                                 Tab(text: 'Maliciosas'),
                               ],
@@ -980,6 +758,13 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
                                     ),
                                     empty: 'Nenhum dashboard criado.',
                                     isDashboard: true,
+                                  ),
+                                  _buildDetailedEntityList(
+                                    filterList(
+                                      activity['notebooks_created'] as List?,
+                                    ),
+                                    empty: 'Nenhum notebook criado.',
+                                    isDashboard: false,
                                   ),
                                   _buildActivityLogList(
                                     filterList(

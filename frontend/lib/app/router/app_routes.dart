@@ -6,11 +6,9 @@ abstract final class AppRoutes {
   static const String userDetail = 'user-detail';
   static const String accounts = '/accounts';
   static const String accountDetail = 'account-detail';
-  static const String sqlEditor = '/sql-editor';
-  static const String formsDemo = '/forms-demo';
   static const String admin = '/admin';
+  static const String accessProfiles = '/access-profiles';
   static const String analyticsExplorer = '/analytics-explorer';
-  static const String livePerspective = '/live-perspective';
   static const String aiChat = '/ai-chat';
   static const String visualAnalytics = '/visual-analytics';
   static const String clientReports = '/client-reports';
@@ -25,6 +23,8 @@ abstract final class AppRoutes {
   static const String repositoryManager = '/repository';
   static const String apiSources = '/api-sources';
   static const String dataSync = '/data-sync';
+  static const String notebooks = '/notebooks';
+  static const String forecast = '/forecast';
   static const String settings = '/settings';
 }
 

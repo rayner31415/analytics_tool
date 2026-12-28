@@ -567,7 +567,7 @@ class _AnalyticsExplorerViewState extends State<AnalyticsExplorerView> {
                         ),
                         Expanded(
                           child: _loadingTables
-                              ? const Center(child: CircularProgressIndicator())
+                              ? const TreeSkeleton(itemCount: 8)
                               : _tables.isEmpty
                                   ? Center(
                                       child: Padding(

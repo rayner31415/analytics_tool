@@ -3,6 +3,7 @@ from django.utils import timezone
 from datetime import timedelta
 from rest_framework import filters, permissions, viewsets
 from rest_framework.decorators import action
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -381,6 +382,29 @@ class ChatConversationViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
+    @action(detail=True, methods=["post"])
+    def add_message(self, request, pk=None):
+        conversation = self.get_object()
+        role = str(request.data.get("role", "user")).strip().lower()
+        if role not in (ChatMessage.SenderRole.USER, ChatMessage.SenderRole.ASSISTANT):
+            return Response(
+                {"detail": "Papel inválido. Use 'user' ou 'assistant'."},
+                status=400,
+            )
+        content = str(request.data.get("content", ""))
+        if not content.strip():
+            return Response(
+                {"detail": "O conteúdo da mensagem não pode estar vazio."},
+                status=400,
+            )
+        msg = ChatMessage.objects.create(
+            conversation=conversation,
+            role=role,
+            content=content,
+        )
+        conversation.save(update_fields=["updated_at"])
+        return Response(ChatMessageSerializer(msg).data, status=201)
+
 
 class DashboardCanvasViewSet(viewsets.ModelViewSet):
     serializer_class = DashboardCanvasSerializer
@@ -466,17 +490,59 @@ class IsAdminOnly(permissions.BasePermission):
         )
 
 
+class AuditLogPagination(PageNumberPagination):
+    page_size = 25
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AuditLogSerializer
     permission_classes = [IsAdminOnly]
+    pagination_class = AuditLogPagination
     filter_backends = [filters.SearchFilter]
-    search_fields = ["user_email", "path", "method"]
+    search_fields = ["user_email", "path", "method", "event_type", "details", "ip_address"]
+
+    _SQL_EVENT_TYPES = ["sql_query", "sql_error", "malicious_sql"]
+    _NOTEBOOK_EVENT_TYPES = [
+        "notebook_error",
+        "malicious_notebook",
+        "malicious_upload",
+        "notebook_query",
+        "notebook_exec",
+    ]
+    _ERROR_EVENT_TYPES = ["sql_error", "visual_error", "notebook_error"]
+    _MALICIOUS_EVENT_TYPES = [
+        "malicious_sql",
+        "malicious_notebook",
+        "malicious_upload",
+        "unauthorized_access",
+    ]
 
     def get_queryset(self):
         qs = AuditLog.objects.all()
         method = self.request.query_params.get("method")
         if method and method != "ALL":
             qs = qs.filter(method=method)
+
+        category = (self.request.query_params.get("category") or "all").strip().lower()
+        if category == "sql":
+            qs = qs.filter(
+                Q(event_type__in=self._SQL_EVENT_TYPES)
+                | Q(path__icontains="/query")
+                | Q(path__icontains="/sql")
+            )
+        elif category == "notebooks":
+            qs = qs.filter(
+                Q(event_type__in=self._NOTEBOOK_EVENT_TYPES)
+                | Q(path__icontains="/notebooks")
+            )
+        elif category == "errors":
+            qs = qs.filter(
+                Q(event_type__in=self._ERROR_EVENT_TYPES) | Q(status_code__gte=400)
+            )
+        elif category == "malicious":
+            qs = qs.filter(event_type__in=self._MALICIOUS_EVENT_TYPES)
         return qs
 
     @action(detail=False, methods=["get"])
@@ -485,6 +551,18 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         by_method = list(
             qs.values("method").annotate(count=Count("id")).order_by("-count")
         )
+        sql_count = qs.filter(
+            Q(event_type__in=self._SQL_EVENT_TYPES)
+            | Q(path__icontains="/query")
+            | Q(path__icontains="/sql")
+        ).count()
+        notebook_count = qs.filter(
+            Q(event_type__in=self._NOTEBOOK_EVENT_TYPES)
+            | Q(path__icontains="/notebooks")
+        ).count()
+        total_errors = qs.filter(
+            Q(event_type__in=self._ERROR_EVENT_TYPES) | Q(status_code__gte=400)
+        ).count()
         return Response(
             {
                 "total_users": User.objects.count(),
@@ -496,14 +574,14 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 "report_accesses": qs.filter(
                     path__startswith="/api/reports/", method="GET"
                 ).count(),
+                "sql_queries_count": sql_count,
+                "notebook_events_count": notebook_count,
                 "sql_errors": qs.filter(event_type="sql_error").count(),
                 "visual_errors": qs.filter(event_type="visual_error").count(),
                 "notebook_errors": qs.filter(event_type="notebook_error").count(),
-                "total_errors": qs.filter(
-                    event_type__in=["sql_error", "visual_error", "notebook_error"]
-                ).count(),
+                "total_errors": total_errors,
                 "malicious_attempts": qs.filter(
-                    event_type__in=["malicious_sql", "malicious_notebook", "malicious_upload", "unauthorized_access"]
+                    event_type__in=self._MALICIOUS_EVENT_TYPES
                 ).count(),
                 "pending_users": User.objects.filter(is_active=False).count(),
                 "total_events": qs.count(),
@@ -1009,17 +1087,59 @@ class IsAdminOnly(permissions.BasePermission):
         )
 
 
+class AuditLogPagination(PageNumberPagination):
+    page_size = 25
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AuditLogSerializer
     permission_classes = [IsAdminOnly]
+    pagination_class = AuditLogPagination
     filter_backends = [filters.SearchFilter]
-    search_fields = ["user_email", "path", "method"]
+    search_fields = ["user_email", "path", "method", "event_type", "details", "ip_address"]
+
+    _SQL_EVENT_TYPES = ["sql_query", "sql_error", "malicious_sql"]
+    _NOTEBOOK_EVENT_TYPES = [
+        "notebook_error",
+        "malicious_notebook",
+        "malicious_upload",
+        "notebook_query",
+        "notebook_exec",
+    ]
+    _ERROR_EVENT_TYPES = ["sql_error", "visual_error", "notebook_error"]
+    _MALICIOUS_EVENT_TYPES = [
+        "malicious_sql",
+        "malicious_notebook",
+        "malicious_upload",
+        "unauthorized_access",
+    ]
 
     def get_queryset(self):
         qs = AuditLog.objects.all()
         method = self.request.query_params.get("method")
         if method and method != "ALL":
             qs = qs.filter(method=method)
+
+        category = (self.request.query_params.get("category") or "all").strip().lower()
+        if category == "sql":
+            qs = qs.filter(
+                Q(event_type__in=self._SQL_EVENT_TYPES)
+                | Q(path__icontains="/query")
+                | Q(path__icontains="/sql")
+            )
+        elif category == "notebooks":
+            qs = qs.filter(
+                Q(event_type__in=self._NOTEBOOK_EVENT_TYPES)
+                | Q(path__icontains="/notebooks")
+            )
+        elif category == "errors":
+            qs = qs.filter(
+                Q(event_type__in=self._ERROR_EVENT_TYPES) | Q(status_code__gte=400)
+            )
+        elif category == "malicious":
+            qs = qs.filter(event_type__in=self._MALICIOUS_EVENT_TYPES)
         return qs
 
     @action(detail=False, methods=["get"])
@@ -1028,6 +1148,18 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         by_method = list(
             qs.values("method").annotate(count=Count("id")).order_by("-count")
         )
+        sql_count = qs.filter(
+            Q(event_type__in=self._SQL_EVENT_TYPES)
+            | Q(path__icontains="/query")
+            | Q(path__icontains="/sql")
+        ).count()
+        notebook_count = qs.filter(
+            Q(event_type__in=self._NOTEBOOK_EVENT_TYPES)
+            | Q(path__icontains="/notebooks")
+        ).count()
+        total_errors = qs.filter(
+            Q(event_type__in=self._ERROR_EVENT_TYPES) | Q(status_code__gte=400)
+        ).count()
         return Response(
             {
                 "total_users": User.objects.count(),
@@ -1039,14 +1171,14 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 "report_accesses": qs.filter(
                     path__startswith="/api/reports/", method="GET"
                 ).count(),
+                "sql_queries_count": sql_count,
+                "notebook_events_count": notebook_count,
                 "sql_errors": qs.filter(event_type="sql_error").count(),
                 "visual_errors": qs.filter(event_type="visual_error").count(),
                 "notebook_errors": qs.filter(event_type="notebook_error").count(),
-                "total_errors": qs.filter(
-                    event_type__in=["sql_error", "visual_error", "notebook_error"]
-                ).count(),
+                "total_errors": total_errors,
                 "malicious_attempts": qs.filter(
-                    event_type__in=["malicious_sql", "malicious_notebook", "malicious_upload", "unauthorized_access"]
+                    event_type__in=self._MALICIOUS_EVENT_TYPES
                 ).count(),
                 "pending_users": User.objects.filter(is_active=False).count(),
                 "total_events": qs.count(),
@@ -1462,17 +1594,59 @@ class IsAdminOnly(permissions.BasePermission):
         )
 
 
+class AuditLogPagination(PageNumberPagination):
+    page_size = 25
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AuditLogSerializer
     permission_classes = [IsAdminOnly]
+    pagination_class = AuditLogPagination
     filter_backends = [filters.SearchFilter]
-    search_fields = ["user_email", "path", "method"]
+    search_fields = ["user_email", "path", "method", "event_type", "details", "ip_address"]
+
+    _SQL_EVENT_TYPES = ["sql_query", "sql_error", "malicious_sql"]
+    _NOTEBOOK_EVENT_TYPES = [
+        "notebook_error",
+        "malicious_notebook",
+        "malicious_upload",
+        "notebook_query",
+        "notebook_exec",
+    ]
+    _ERROR_EVENT_TYPES = ["sql_error", "visual_error", "notebook_error"]
+    _MALICIOUS_EVENT_TYPES = [
+        "malicious_sql",
+        "malicious_notebook",
+        "malicious_upload",
+        "unauthorized_access",
+    ]
 
     def get_queryset(self):
         qs = AuditLog.objects.all()
         method = self.request.query_params.get("method")
         if method and method != "ALL":
             qs = qs.filter(method=method)
+
+        category = (self.request.query_params.get("category") or "all").strip().lower()
+        if category == "sql":
+            qs = qs.filter(
+                Q(event_type__in=self._SQL_EVENT_TYPES)
+                | Q(path__icontains="/query")
+                | Q(path__icontains="/sql")
+            )
+        elif category == "notebooks":
+            qs = qs.filter(
+                Q(event_type__in=self._NOTEBOOK_EVENT_TYPES)
+                | Q(path__icontains="/notebooks")
+            )
+        elif category == "errors":
+            qs = qs.filter(
+                Q(event_type__in=self._ERROR_EVENT_TYPES) | Q(status_code__gte=400)
+            )
+        elif category == "malicious":
+            qs = qs.filter(event_type__in=self._MALICIOUS_EVENT_TYPES)
         return qs
 
     @action(detail=False, methods=["get"])
@@ -1481,6 +1655,18 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         by_method = list(
             qs.values("method").annotate(count=Count("id")).order_by("-count")
         )
+        sql_count = qs.filter(
+            Q(event_type__in=self._SQL_EVENT_TYPES)
+            | Q(path__icontains="/query")
+            | Q(path__icontains="/sql")
+        ).count()
+        notebook_count = qs.filter(
+            Q(event_type__in=self._NOTEBOOK_EVENT_TYPES)
+            | Q(path__icontains="/notebooks")
+        ).count()
+        total_errors = qs.filter(
+            Q(event_type__in=self._ERROR_EVENT_TYPES) | Q(status_code__gte=400)
+        ).count()
         return Response(
             {
                 "total_users": User.objects.count(),
@@ -1492,14 +1678,14 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 "report_accesses": qs.filter(
                     path__startswith="/api/reports/", method="GET"
                 ).count(),
+                "sql_queries_count": sql_count,
+                "notebook_events_count": notebook_count,
                 "sql_errors": qs.filter(event_type="sql_error").count(),
                 "visual_errors": qs.filter(event_type="visual_error").count(),
                 "notebook_errors": qs.filter(event_type="notebook_error").count(),
-                "total_errors": qs.filter(
-                    event_type__in=["sql_error", "visual_error", "notebook_error"]
-                ).count(),
+                "total_errors": total_errors,
                 "malicious_attempts": qs.filter(
-                    event_type__in=["malicious_sql", "malicious_notebook", "malicious_upload", "unauthorized_access"]
+                    event_type__in=self._MALICIOUS_EVENT_TYPES
                 ).count(),
                 "pending_users": User.objects.filter(is_active=False).count(),
                 "total_events": qs.count(),
@@ -2005,17 +2191,59 @@ class IsAdminOnly(permissions.BasePermission):
         )
 
 
+class AuditLogPagination(PageNumberPagination):
+    page_size = 25
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AuditLogSerializer
     permission_classes = [IsAdminOnly]
+    pagination_class = AuditLogPagination
     filter_backends = [filters.SearchFilter]
-    search_fields = ["user_email", "path", "method"]
+    search_fields = ["user_email", "path", "method", "event_type", "details", "ip_address"]
+
+    _SQL_EVENT_TYPES = ["sql_query", "sql_error", "malicious_sql"]
+    _NOTEBOOK_EVENT_TYPES = [
+        "notebook_error",
+        "malicious_notebook",
+        "malicious_upload",
+        "notebook_query",
+        "notebook_exec",
+    ]
+    _ERROR_EVENT_TYPES = ["sql_error", "visual_error", "notebook_error"]
+    _MALICIOUS_EVENT_TYPES = [
+        "malicious_sql",
+        "malicious_notebook",
+        "malicious_upload",
+        "unauthorized_access",
+    ]
 
     def get_queryset(self):
         qs = AuditLog.objects.all()
         method = self.request.query_params.get("method")
         if method and method != "ALL":
             qs = qs.filter(method=method)
+
+        category = (self.request.query_params.get("category") or "all").strip().lower()
+        if category == "sql":
+            qs = qs.filter(
+                Q(event_type__in=self._SQL_EVENT_TYPES)
+                | Q(path__icontains="/query")
+                | Q(path__icontains="/sql")
+            )
+        elif category == "notebooks":
+            qs = qs.filter(
+                Q(event_type__in=self._NOTEBOOK_EVENT_TYPES)
+                | Q(path__icontains="/notebooks")
+            )
+        elif category == "errors":
+            qs = qs.filter(
+                Q(event_type__in=self._ERROR_EVENT_TYPES) | Q(status_code__gte=400)
+            )
+        elif category == "malicious":
+            qs = qs.filter(event_type__in=self._MALICIOUS_EVENT_TYPES)
         return qs
 
     @action(detail=False, methods=["get"])
@@ -2024,6 +2252,18 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
         by_method = list(
             qs.values("method").annotate(count=Count("id")).order_by("-count")
         )
+        sql_count = qs.filter(
+            Q(event_type__in=self._SQL_EVENT_TYPES)
+            | Q(path__icontains="/query")
+            | Q(path__icontains="/sql")
+        ).count()
+        notebook_count = qs.filter(
+            Q(event_type__in=self._NOTEBOOK_EVENT_TYPES)
+            | Q(path__icontains="/notebooks")
+        ).count()
+        total_errors = qs.filter(
+            Q(event_type__in=self._ERROR_EVENT_TYPES) | Q(status_code__gte=400)
+        ).count()
         return Response(
             {
                 "total_users": User.objects.count(),
@@ -2035,14 +2275,14 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                 "report_accesses": qs.filter(
                     path__startswith="/api/reports/", method="GET"
                 ).count(),
+                "sql_queries_count": sql_count,
+                "notebook_events_count": notebook_count,
                 "sql_errors": qs.filter(event_type="sql_error").count(),
                 "visual_errors": qs.filter(event_type="visual_error").count(),
                 "notebook_errors": qs.filter(event_type="notebook_error").count(),
-                "total_errors": qs.filter(
-                    event_type__in=["sql_error", "visual_error", "notebook_error"]
-                ).count(),
+                "total_errors": total_errors,
                 "malicious_attempts": qs.filter(
-                    event_type__in=["malicious_sql", "malicious_notebook", "malicious_upload", "unauthorized_access"]
+                    event_type__in=self._MALICIOUS_EVENT_TYPES
                 ).count(),
                 "pending_users": User.objects.filter(is_active=False).count(),
                 "total_events": qs.count(),

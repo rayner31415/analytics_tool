@@ -3,6 +3,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .api_proxy import sanitize_headers, validate_external_url
+from .carousel_config import normalize_canvas_item_payload
 from .models import (
     Agency,
     ApiEndpointSource,
@@ -540,7 +541,9 @@ class DashboardCanvasSerializer(serializers.ModelSerializer):
         items_data = validated_data.pop("items", [])
         dashboard = DashboardCanvas.objects.create(**validated_data)
         for item in items_data:
-            DashboardCanvasItem.objects.create(dashboard=dashboard, **item)
+            DashboardCanvasItem.objects.create(
+                dashboard=dashboard, **normalize_canvas_item_payload(item)
+            )
         return dashboard
 
     def update(self, instance, validated_data):
@@ -552,7 +555,9 @@ class DashboardCanvasSerializer(serializers.ModelSerializer):
         if items_data is not None:
             instance.items.all().delete()
             for item in items_data:
-                DashboardCanvasItem.objects.create(dashboard=instance, **item)
+                DashboardCanvasItem.objects.create(
+                    dashboard=instance, **normalize_canvas_item_payload(item)
+                )
         return instance
 
 
@@ -722,7 +727,9 @@ class DashboardCanvasSerializer(serializers.ModelSerializer):
         items_data = validated_data.pop("items", [])
         dashboard = DashboardCanvas.objects.create(**validated_data)
         for item in items_data:
-            DashboardCanvasItem.objects.create(dashboard=dashboard, **item)
+            DashboardCanvasItem.objects.create(
+                dashboard=dashboard, **normalize_canvas_item_payload(item)
+            )
         return dashboard
 
     def update(self, instance, validated_data):
@@ -734,7 +741,9 @@ class DashboardCanvasSerializer(serializers.ModelSerializer):
         if items_data is not None:
             instance.items.all().delete()
             for item in items_data:
-                DashboardCanvasItem.objects.create(dashboard=instance, **item)
+                DashboardCanvasItem.objects.create(
+                    dashboard=instance, **normalize_canvas_item_payload(item)
+                )
         return instance
 
 

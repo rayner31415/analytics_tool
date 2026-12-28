@@ -35,6 +35,11 @@ class _ApiSourcesViewState extends State<ApiSourcesView> {
   void initState() {
     super.initState();
     _viewModel = ApiSourcesViewModel(authClient: widget.authClient)
+      ..onAppendRows = (batch) {
+        if (_perspectiveController.isAttached) {
+          _perspectiveController.appendData(batch);
+        }
+      }
       ..loadEndpoints();
   }
 
@@ -348,8 +353,10 @@ class _ApiSourcesViewState extends State<ApiSourcesView> {
                             const Divider(height: 1),
                             Expanded(
                               child: _viewModel.loadingList
-                                  ? const Center(
-                                      child: CircularProgressIndicator(),
+                                  ? const ListSkeleton(
+                                      itemCount: 6,
+                                      leadingCircle: false,
+                                      dense: true,
                                     )
                                   : _viewModel.endpoints.isEmpty
                                       ? Center(

@@ -54,7 +54,7 @@ class CoreDjangoClient {
     ),
   }) : _dio = Dio(
           BaseOptions(
-            baseUrl: baseUrl,
+            baseUrl: baseUrl.replaceAll(RegExp(r'/+$'), ''),
             connectTimeout: const Duration(seconds: 10),
             receiveTimeout: const Duration(seconds: 10),
             headers: {'Content-Type': 'application/json'},
@@ -567,15 +567,20 @@ class CoreDjangoClient {
 
   Future<PaginatedResponse> getAuditLogs({
     int page = 1,
+    int pageSize = 25,
     String search = '',
     String? method,
+    String? category,
   }) async {
     final response = await _dio.get<Object?>(
       '/audit/',
       queryParameters: {
         'page': page,
+        'page_size': pageSize,
         if (search.trim().isNotEmpty) 'search': search.trim(),
         if (method != null && method != 'ALL') 'method': method,
+        if (category != null && category.isNotEmpty && category != 'all')
+          'category': category,
       },
     );
     return PaginatedResponse.fromResponse(response.data);
@@ -869,5 +874,281 @@ class CoreDjangoClient {
       data: payload,
     );
     return (response.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<List<Map<String, dynamic>>> listNotebooks({String? search}) async {
+    final response = await _dio.get<Object?>(
+      '/notebooks/',
+      queryParameters: {
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      },
+    );
+    return PaginatedResponse.fromResponse(response.data)
+        .items
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> getNotebook(int id) async {
+    final response = await _dio.get<Map<String, dynamic>>('/notebooks/$id/');
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> createNotebook({
+    required String title,
+    String description = '',
+    String kernel = 'python',
+    Map<String, dynamic>? nbformatJson,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/notebooks/',
+      data: {
+        'title': title,
+        'description': description,
+        'kernel': kernel,
+        'nbformat_json': ?nbformatJson,
+      },
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> updateNotebook({
+    required int id,
+    String? title,
+    String? description,
+    String? kernel,
+    Map<String, dynamic>? nbformatJson,
+  }) async {
+    final response = await _dio.patch<Map<String, dynamic>>(
+      '/notebooks/$id/',
+      data: {
+        'title': ?title,
+        'description': ?description,
+        'kernel': ?kernel,
+        'nbformat_json': ?nbformatJson,
+      },
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<void> deleteNotebook(int id) async {
+    await _dio.delete<void>('/notebooks/$id/');
+  }
+
+  Future<Map<String, dynamic>> importNotebook({
+    required String filename,
+    required Map<String, dynamic> nbformatJson,
+    String? kernel,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/notebooks/import_ipynb/',
+      data: {
+        'filename': filename,
+        'nbformat_json': nbformatJson,
+        'kernel': ?kernel,
+      },
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> getMyBackground() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/users/me/background/',
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> updateMyBackground({
+    String? assetPath,
+    String? customDataUrl,
+    String? filename,
+  }) async {
+    final response = await _dio.put<Map<String, dynamic>>(
+      '/users/me/background/',
+      data: {
+        'asset_path': ?assetPath,
+        'custom_data_url': ?customDataUrl,
+        'filename': ?filename,
+      },
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> toggleUserActive(int userId) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/users/$userId/toggle_active/',
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> exportNotebookToDashboard({
+    required int notebookId,
+    required Map<String, Object?> payload,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/notebooks/$notebookId/export_dashboard/',
+      data: payload,
+    );
+    dashboardsRevision.value++;
+    repositoryRevision.value++;
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, Object?>> duplicateReport(
+    int id, {
+    String? title,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/reports/$id/duplicate/',
+      data: {'title': ?title},
+    );
+    reportsRevision.value++;
+    repositoryRevision.value++;
+    return (response.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<Map<String, Object?>> duplicateDashboard(
+    int id, {
+    String? title,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/dashboards/$id/duplicate/',
+      data: {'title': ?title},
+    );
+    dashboardsRevision.value++;
+    repositoryRevision.value++;
+    return (response.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<Map<String, dynamic>> duplicateNotebook(
+    int id, {
+    String? title,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/notebooks/$id/duplicate/',
+      data: {'title': ?title},
+    );
+    repositoryRevision.value++;
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, Object?>> duplicateRepositoryNode(
+    int nodeId, {
+    String? name,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/repository-nodes/$nodeId/duplicate/',
+      data: {'name': ?name},
+    );
+    repositoryRevision.value++;
+    reportsRevision.value++;
+    dashboardsRevision.value++;
+    return (response.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<List<Map<String, dynamic>>> listNotebookFiles(int notebookId) async {
+    final response = await _dio.get<Object?>('/notebooks/$notebookId/files/');
+    return PaginatedResponse.fromResponse(response.data)
+        .items
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> uploadNotebookFile({
+    required int notebookId,
+    required String filename,
+    required List<int> bytes,
+  }) async {
+    final formData = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: filename),
+    });
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/notebooks/$notebookId/files/',
+      data: formData,
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<void> deleteNotebookFile({
+    required int notebookId,
+    required int fileId,
+  }) async {
+    await _dio.delete<void>('/notebooks/$notebookId/files/$fileId/');
+  }
+
+  // --- Access Profiles (Multi-Profile RBAC) ---
+
+  Future<Map<String, dynamic>> getAccessProfileCatalog() async {
+    final response =
+        await _dio.get<Map<String, dynamic>>('/access-profiles/catalog/');
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> getMyEffectiveAccess() async {
+    final response =
+        await _dio.get<Map<String, dynamic>>('/access-profiles/my_access/');
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<List<Map<String, dynamic>>> listAccessProfiles() async {
+    final response = await _dio.get<Object?>('/access-profiles/');
+    return PaginatedResponse.fromResponse(response.data)
+        .items
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> createAccessProfile(
+    Map<String, dynamic> payload,
+  ) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/access-profiles/',
+      data: payload,
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> updateAccessProfile(
+    int id,
+    Map<String, dynamic> payload,
+  ) async {
+    final response = await _dio.patch<Map<String, dynamic>>(
+      '/access-profiles/$id/',
+      data: payload,
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<void> deleteAccessProfile(int id) async {
+    await _dio.delete<void>('/access-profiles/$id/');
+  }
+
+  Future<Map<String, dynamic>> assignUsersToProfile(
+    int profileId,
+    List<int> userIds,
+  ) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/access-profiles/$profileId/assign_users/',
+      data: {'user_ids': userIds},
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> setUserAccessProfiles(
+    int userId,
+    List<int> profileIds,
+  ) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/access-profiles/set_user_profiles/',
+      data: {'user_id': userId, 'profile_ids': profileIds},
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> getUsersWithoutProfile() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/access-profiles/users_without_profile/',
+    );
+    return Map<String, dynamic>.from(response.data ?? const {});
   }
 }

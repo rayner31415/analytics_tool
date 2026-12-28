@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +16,7 @@ import '../../features/dashboard/view_models/dashboard_view_model.dart';
 import '../../features/users/view_models/users_view_model.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/locale_controller.dart';
+import '../permissions/access_policy.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_controller.dart';
@@ -69,6 +71,48 @@ class _AppShellState extends State<AppShell> {
         !widget.usersViewModel.isLoading) {
       widget.usersViewModel.load();
     }
+    _syncBackgroundFromServer();
+    _syncEffectiveAccessFromServer();
+  }
+
+  Future<void> _syncEffectiveAccessFromServer() async {
+    final client = widget.coreDjangoClient;
+    if (client == null || !client.isAuthenticated) return;
+    try {
+      final data = await client.getMyEffectiveAccess();
+      if (!mounted) return;
+      AccessPolicy.applyEffectiveAccess(data);
+    } catch (_) {}
+  }
+
+  List<OrderedNavEntry> _visibleNavigationItems() {
+    final role = widget.coreDjangoClient?.currentRole ?? '';
+    return buildOrderedNavigationItems()
+        .where((e) => AccessPolicy.canAccessPath(e.item.path, role))
+        .toList();
+  }
+
+  Future<void> _syncBackgroundFromServer() async {
+    final client = widget.coreDjangoClient;
+    if (client == null || !client.isAuthenticated) return;
+    try {
+      final data = await client.getMyBackground();
+      if (!mounted) return;
+      final customUrl = (data['custom_data_url'] ?? '').toString().trim();
+      final assetPath = (data['asset_path'] ?? '').toString().trim();
+      if (customUrl.isNotEmpty && customUrl.contains(',')) {
+        final header = customUrl.split(',').first;
+        final b64 = customUrl.split(',').last;
+        final mime = header.replaceFirst('data:', '').split(';').first;
+        await widget.themeController.setCustomBackground(
+          base64Decode(b64),
+          mimeType: mime.isNotEmpty ? mime : 'image/jpeg',
+        );
+      } else if (assetPath.isNotEmpty &&
+          assetPath != widget.themeController.backgroundImagePath) {
+        await widget.themeController.setBackgroundImage(assetPath);
+      }
+    } catch (_) {}
   }
 
   void _onSelectBranch(int index) {
@@ -162,8 +206,76 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final semantic = context.semanticColors;
+    final role = widget.coreDjangoClient?.currentRole ?? '';
 
-    return LayoutBuilder(
+    return ValueListenableBuilder<int>(
+      valueListenable: AccessPolicy.accessRevision,
+      builder: (context, _, _) {
+        if (AccessPolicy.needsProfileAssignment(role)) {
+          return Scaffold(
+            body: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Card(
+                  margin: const EdgeInsets.all(24),
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.shield_outlined,
+                          size: 48,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Nenhum perfil designado',
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Sua conta ainda não possui um perfil de acesso atribuído. '
+                          'Solicite a um administrador para liberar os módulos necessários.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 20),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            FilledButton.tonalIcon(
+                              onPressed: _syncEffectiveAccessFromServer,
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Verificar novamente'),
+                            ),
+                            const SizedBox(width: 10),
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                AccessPolicy.clearEffectiveAccess();
+                                widget.authRepository.signOut();
+                                context.go(AppRoutes.login);
+                              },
+                              icon: const Icon(Icons.logout_rounded, size: 18),
+                              label: const Text('Sair'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final isCompact = width < AppTokens.compactMaxWidth;
@@ -188,10 +300,16 @@ class _AppShellState extends State<AppShell> {
               Positioned.fill(
                 child: ImageFiltered(
                   imageFilter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
-                  child: Image.asset(
-                    widget.themeController.backgroundImagePath,
-                    fit: BoxFit.cover,
-                  ),
+                  child: widget.themeController.customBackgroundBytes != null
+                      ? Image.memory(
+                          widget.themeController.customBackgroundBytes!,
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                        )
+                      : Image.asset(
+                          widget.themeController.backgroundImagePath,
+                          fit: BoxFit.cover,
+                        ),
                 ),
               ),
               Scaffold(
@@ -206,10 +324,12 @@ class _AppShellState extends State<AppShell> {
                       listenable: Listenable.merge([
                         widget.accountsRepository,
                         widget.usersViewModel,
+                        AccessPolicy.accessRevision,
                       ]),
                       builder: (context, _) => AppSidebar(
                         selectedIndex: widget.navigationShell.currentIndex,
                         collapsed: false,
+                        orderedItems: _visibleNavigationItems(),
                         accounts: widget.accountsRepository.accounts,
                         activeAccountId:
                             widget.accountsRepository.activeAccount?.id,
@@ -289,10 +409,16 @@ class _AppShellState extends State<AppShell> {
             Positioned.fill(
               child: ImageFiltered(
                 imageFilter: ImageFilter.blur(sigmaX: 2.0, sigmaY: 2.0),
-                child: Image.asset(
-                  widget.themeController.backgroundImagePath,
-                  fit: BoxFit.fill,
-                ),
+                child: widget.themeController.customBackgroundBytes != null
+                    ? Image.memory(
+                        widget.themeController.customBackgroundBytes!,
+                        fit: BoxFit.fill,
+                        gaplessPlayback: true,
+                      )
+                    : Image.asset(
+                        widget.themeController.backgroundImagePath,
+                        fit: BoxFit.fill,
+                      ),
               ),
             ),
             Scaffold(
@@ -304,6 +430,7 @@ class _AppShellState extends State<AppShell> {
                     authRepository: widget.authRepository,
                     themeController: widget.themeController,
                     localeController: widget.localeController,
+                    coreDjangoClient: widget.coreDjangoClient,
                     onMenuPressed: () {
                       setState(() => _sidebarCollapsed = !_sidebarCollapsed);
                     },
@@ -318,10 +445,12 @@ class _AppShellState extends State<AppShell> {
                           listenable: Listenable.merge([
                             widget.accountsRepository,
                             widget.usersViewModel,
+                            AccessPolicy.accessRevision,
                           ]),
                           builder: (context, _) => AppSidebar(
                             selectedIndex: widget.navigationShell.currentIndex,
                             collapsed: _sidebarCollapsed,
+                            orderedItems: _visibleNavigationItems(),
                             accounts: widget.accountsRepository.accounts,
                             activeAccountId:
                                 widget.accountsRepository.activeAccount?.id,
@@ -382,6 +511,7 @@ class _AppShellState extends State<AppShell> {
                         if (showRightUtilityRail)
                           _RightUtilityRail(
                             activeTab: _activeUtilityTab,
+                            coreDjangoClient: widget.coreDjangoClient,
                             onSelectTab: (tab) {
                               setState(() {
                                 _activeUtilityTab = _activeUtilityTab == tab
@@ -400,19 +530,27 @@ class _AppShellState extends State<AppShell> {
         );
       },
     );
+      },
+    );
   }
 }
 
 class _RightUtilityRail extends StatelessWidget {
-  const _RightUtilityRail({required this.activeTab, required this.onSelectTab});
+  const _RightUtilityRail({
+    required this.activeTab,
+    required this.onSelectTab,
+    this.coreDjangoClient,
+  });
 
   final _RightUtilityTab? activeTab;
   final ValueChanged<_RightUtilityTab> onSelectTab;
+  final CoreDjangoClient? coreDjangoClient;
 
   @override
   Widget build(BuildContext context) {
     final semantic = context.semanticColors;
     final theme = Theme.of(context);
+    final isAdmin = coreDjangoClient?.isAdmin == true;
 
     Widget buildIcon(_RightUtilityTab tab, IconData icon, String tooltip) {
       final selected = activeTab == tab;
@@ -452,8 +590,156 @@ class _RightUtilityRail extends StatelessWidget {
             Icons.task_alt_rounded,
             'Pendências de acesso',
           ),
+          if (isAdmin) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Divider(height: 1),
+            ),
+            _AdminRailAlerts(coreDjangoClient: coreDjangoClient!),
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// Admin-only live alert icons with count badges rendered directly inside the
+/// right utility rail (pending users, malicious actions, and system errors).
+class _AdminRailAlerts extends StatefulWidget {
+  const _AdminRailAlerts({required this.coreDjangoClient});
+
+  final CoreDjangoClient coreDjangoClient;
+
+  @override
+  State<_AdminRailAlerts> createState() => _AdminRailAlertsState();
+}
+
+class _AdminRailAlertsState extends State<_AdminRailAlerts> {
+  int _pendingUsers = 0;
+  int _noProfileUsers = 0;
+  int _maliciousCount = 0;
+  int _errorsCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    AccessPolicy.accessRevision.addListener(_load);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    AccessPolicy.accessRevision.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (!widget.coreDjangoClient.isAuthenticated ||
+        !widget.coreDjangoClient.isAdmin) {
+      return;
+    }
+    try {
+      final results = await Future.wait([
+        widget.coreDjangoClient.getAuditSummary(),
+        widget.coreDjangoClient.getUsersWithoutProfile(),
+      ]);
+      final summary = results[0];
+      final noProfileResp = results[1];
+      if (!mounted) return;
+      setState(() {
+        _pendingUsers = (summary['pending_users'] as num?)?.toInt() ?? 0;
+        _noProfileUsers = (noProfileResp['count'] as num?)?.toInt() ?? 0;
+        _maliciousCount = (summary['malicious_attempts'] as num?)?.toInt() ?? 0;
+        _errorsCount = (summary['total_errors'] as num?)?.toInt() ??
+            (((summary['sql_errors'] as num?)?.toInt() ?? 0) +
+                ((summary['visual_errors'] as num?)?.toInt() ?? 0) +
+                ((summary['notebook_errors'] as num?)?.toInt() ?? 0));
+      });
+    } catch (_) {}
+  }
+
+  Widget _badgeIcon({
+    required IconData icon,
+    required Color color,
+    required int count,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppTokens.space4),
+      child: IconButton(
+        tooltip: '$tooltip ($count)',
+        onPressed: onPressed,
+        icon: Badge(
+          isLabelVisible: count > 0,
+          backgroundColor: color,
+          textColor: Colors.white,
+          offset: const Offset(6, -6),
+          label: Text(
+            count > 99 ? '99+' : '$count',
+            style: const TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          child: Icon(
+            icon,
+            size: 20,
+            color: count > 0 ? color : Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _badgeIcon(
+          icon: Icons.person_outline_rounded,
+          color: Colors.amber.shade700,
+          count: _pendingUsers,
+          tooltip: AppLocalizations.tr('Usuários pendentes'),
+          onPressed: () {
+            _load();
+            context.go(AppRoutes.admin);
+          },
+        ),
+        _badgeIcon(
+          icon: Icons.shield_outlined,
+          color: Colors.deepPurpleAccent,
+          count: _noProfileUsers,
+          tooltip: AppLocalizations.tr('Usuários sem perfil'),
+          onPressed: () {
+            _load();
+            context.go('${AppRoutes.accessProfiles}?filter=no_profile');
+          },
+        ),
+        _badgeIcon(
+          icon: Icons.gpp_maybe_outlined,
+          color: cs.error,
+          count: _maliciousCount,
+          tooltip: AppLocalizations.tr('Ações maliciosas'),
+          onPressed: () {
+            _load();
+            context.go(AppRoutes.audit);
+          },
+        ),
+        _badgeIcon(
+          icon: Icons.error_outline_rounded,
+          color: Colors.deepOrange,
+          count: _errorsCount,
+          tooltip: AppLocalizations.tr('Erros registrados'),
+          onPressed: () {
+            _load();
+            context.go(AppRoutes.audit);
+          },
+        ),
+      ],
     );
   }
 }
@@ -528,6 +814,12 @@ class _RightSideCompanionPanel extends StatelessWidget {
               padding: const EdgeInsets.all(AppTokens.space16),
               children: [
                 if (tab == _RightUtilityTab.insights) ...[
+                  if (coreDjangoClient?.isAdmin == true) ...[
+                    _AdminAlertsShortcuts(
+                      coreDjangoClient: coreDjangoClient,
+                    ),
+                    const SizedBox(height: AppTokens.space12),
+                  ],
                   QuickInsightsPanel(
                     fastapiClient: AnalyticsFastApiClient(
                       authClient: coreDjangoClient ?? CoreDjangoClient(),
@@ -609,6 +901,159 @@ class _RightSideCompanionPanel extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AdminAlertsShortcuts extends StatefulWidget {
+  const _AdminAlertsShortcuts({this.coreDjangoClient});
+
+  final CoreDjangoClient? coreDjangoClient;
+
+  @override
+  State<_AdminAlertsShortcuts> createState() => _AdminAlertsShortcutsState();
+}
+
+class _AdminAlertsShortcutsState extends State<_AdminAlertsShortcuts> {
+  int _pendingUsers = 0;
+  int _maliciousCount = 0;
+  int _errorsCount = 0;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final client = widget.coreDjangoClient;
+    if (client == null || !client.isAuthenticated) return;
+    try {
+      final summary = await client.getAuditSummary();
+      if (!mounted) return;
+      final pending = (summary['pending_users'] as num?)?.toInt() ?? 0;
+      final malicious = (summary['malicious_attempts'] as num?)?.toInt() ?? 0;
+      final errors = (summary['total_errors'] as num?)?.toInt() ??
+          (((summary['sql_errors'] as num?)?.toInt() ?? 0) +
+              ((summary['visual_errors'] as num?)?.toInt() ?? 0) +
+              ((summary['notebook_errors'] as num?)?.toInt() ?? 0));
+      setState(() {
+        _pendingUsers = pending;
+        _maliciousCount = malicious;
+        _errorsCount = errors;
+        _loaded = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loaded = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    if (!_loaded) {
+      return const SizedBox.shrink();
+    }
+
+    Widget tile({
+      required IconData icon,
+      required Color color,
+      required String label,
+      required int count,
+      required String route,
+    }) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+        onTap: () => context.go(route),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+            border: Border.all(color: color.withValues(alpha: 0.30)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 17, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$count',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              AppLocalizations.tr('Atalhos & Alertas'),
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            IconButton(
+              tooltip: AppLocalizations.tr('Atualizar'),
+              icon: const Icon(Icons.refresh_rounded, size: 15),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+              onPressed: _load,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        tile(
+          icon: Icons.person_outline_rounded,
+          color: _pendingUsers > 0 ? Colors.amber.shade700 : cs.primary,
+          label: AppLocalizations.tr('Usuários pendentes'),
+          count: _pendingUsers,
+          route: AppRoutes.admin,
+        ),
+        const SizedBox(height: 6),
+        tile(
+          icon: Icons.gpp_maybe_outlined,
+          color: _maliciousCount > 0 ? cs.error : cs.outline,
+          label: AppLocalizations.tr('Ações maliciosas'),
+          count: _maliciousCount,
+          route: AppRoutes.audit,
+        ),
+        const SizedBox(height: 6),
+        tile(
+          icon: Icons.error_outline_rounded,
+          color: _errorsCount > 0 ? Colors.deepOrange : cs.outline,
+          label: AppLocalizations.tr('Erros registrados'),
+          count: _errorsCount,
+          route: AppRoutes.audit,
+        ),
+      ],
     );
   }
 }

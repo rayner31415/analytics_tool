@@ -1,0 +1,13 @@
+__pycache__
+*.pyc
+*.pyo
+.venv
+.env
+*.log
+app/data_lake/*
+!app/data_lake/*.py
+!app/data_lake/.gitkeep
+*.duckdb*
+*.gguf
+*.parquet
+*.csv

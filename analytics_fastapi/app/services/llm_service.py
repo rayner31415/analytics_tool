@@ -4,25 +4,68 @@ from typing import Any
 from config import settings
 
 _llm_instance = None
+_llm_has_vision = False
+
+
+def _find_mmproj_path(model_path: str) -> str | None:
+    """Looks for a multimodal projector (mmproj*.gguf) beside the configured model."""
+    if not model_path:
+        return None
+    model_dir = os.path.dirname(model_path)
+    if not model_dir or not os.path.isdir(model_dir):
+        return None
+    candidates = sorted(
+        os.path.join(model_dir, f)
+        for f in os.listdir(model_dir)
+        if f.lower().startswith("mmproj") and f.lower().endswith(".gguf")
+    )
+    return candidates[0] if candidates else None
 
 
 def get_chat_llm():
-    global _llm_instance
+    global _llm_instance, _llm_has_vision
     if _llm_instance is not None:
         return _llm_instance
     from llama_cpp import Llama
 
     model_path = settings.model_path or os.environ.get("MODEL_PATH", "")
     n_ctx = int(os.environ.get("LLM_N_CTX", settings.llm_n_ctx))
-    print(f"Loading LLM: {model_path} (n_ctx={n_ctx})")
+    mmproj_path = os.environ.get("MMPROJ_PATH", "") or _find_mmproj_path(model_path)
+    chat_handler = None
+    if mmproj_path and os.path.exists(mmproj_path):
+        try:
+            from llama_cpp.llama_chat_format import Gemma4ChatHandler, MTMDChatHandler
+
+            if "gemma-4" in os.path.basename(mmproj_path).lower() or "gemma4" in os.path.basename(mmproj_path).lower():
+                chat_handler = Gemma4ChatHandler(
+                    clip_model_path=mmproj_path,
+                    verbose=False,
+                    use_gpu=False,
+                )
+            else:
+                chat_handler = MTMDChatHandler(
+                    clip_model_path=mmproj_path,
+                    verbose=False,
+                )
+            _llm_has_vision = True
+            print(f"Multimodal vision projector loaded: {mmproj_path}", flush=True)
+        except Exception as exc:
+            print(f"[LLM] Failed to load mmproj ({mmproj_path}): {exc}", flush=True)
+            chat_handler = None
+            _llm_has_vision = False
+
+    print(f"Loading LLM: {model_path} (n_ctx={n_ctx}, vision={_llm_has_vision})")
     if model_path and os.path.exists(model_path):
-        _llm_instance = Llama(
-            model_path=model_path,
-            n_ctx=n_ctx,
-            n_threads=4,
-            verbose=False,
-            echo=False,
-        )
+        kwargs: dict[str, Any] = {
+            "model_path": model_path,
+            "n_ctx": n_ctx,
+            "n_threads": 4,
+            "verbose": False,
+            "echo": False,
+        }
+        if chat_handler is not None:
+            kwargs["chat_handler"] = chat_handler
+        _llm_instance = Llama(**kwargs)
     else:
         _llm_instance = Llama.from_pretrained(
             repo_id=os.environ.get("HF_REPO", "bartowski/gemma-2-2b-it-GGUF"),
@@ -33,6 +76,11 @@ def get_chat_llm():
             echo=False,
         )
     return _llm_instance
+
+
+def llm_supports_vision() -> bool:
+    """Returns True if the loaded LLM instance has an active multimodal projector."""
+    return _llm_has_vision
 
 
 def _estimate_tokens(llm: Any, text: str) -> int:

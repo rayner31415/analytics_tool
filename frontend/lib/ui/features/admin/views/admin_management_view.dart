@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
@@ -573,6 +574,57 @@ class _AdminManagementViewState extends State<AdminManagementView>
           width: 100,
           cellBuilder: (_, u) => _buildStatusPill(u['is_active'] == true),
         ),
+        if (_client.isAdmin)
+          AppTableColumn(
+            label: 'Ações',
+            width: 84,
+            cellBuilder: (_, u) {
+              final active = u['is_active'] == true;
+              final userId = (u['id'] as num?)?.toInt();
+              return IconButton(
+                tooltip: active
+                    ? AppLocalizations.tr('Desativar usuário')
+                    : AppLocalizations.tr('Ativar usuário'),
+                icon: Icon(
+                  active
+                      ? Icons.person_off_outlined
+                      : Icons.person_add_alt_1_outlined,
+                  size: 18,
+                  color: active
+                      ? Theme.of(context).colorScheme.error
+                      : Colors.green,
+                ),
+                onPressed: userId == null
+                    ? null
+                    : () async {
+                        try {
+                          final res = await _client.toggleUserActive(userId);
+                          if (!mounted) return;
+                          final nowActive = res['is_active'] == true;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                nowActive
+                                    ? 'Usuário ${res['email']} ativado.'
+                                    : 'Usuário ${res['email']} desativado.',
+                              ),
+                            ),
+                          );
+                          await _loadAll();
+                        } catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('$e'),
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.error,
+                            ),
+                          );
+                        }
+                      },
+              );
+            },
+          ),
       ],
       currentPage: _usersPage,
       totalCount: _users.count,
@@ -816,7 +868,7 @@ class _AdminManagementViewState extends State<AdminManagementView>
 
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const TableSkeleton(rows: 7, columns: 5)
                 : TabBarView(
                     controller: _tabController,
                     children: [

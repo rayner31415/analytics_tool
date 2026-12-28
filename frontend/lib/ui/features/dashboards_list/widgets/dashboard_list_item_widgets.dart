@@ -14,6 +14,7 @@ class DashboardGridCard extends StatefulWidget {
     this.onToggleFavorite,
     this.onShare,
     this.onEdit,
+    this.onDuplicate,
     this.onDelete,
   });
 
@@ -23,6 +24,7 @@ class DashboardGridCard extends StatefulWidget {
   final VoidCallback? onToggleFavorite;
   final VoidCallback? onShare;
   final VoidCallback? onEdit;
+  final VoidCallback? onDuplicate;
   final VoidCallback? onDelete;
 
   @override
@@ -216,6 +218,12 @@ class _DashboardGridCardState extends State<DashboardGridCard> {
                                 icon: Icons.edit_outlined,
                                 onPressed: widget.onEdit!,
                               ),
+                            if (widget.onDuplicate != null)
+                              _CardIconAction(
+                                tooltip: AppLocalizations.tr('Duplicar'),
+                                icon: Icons.copy_rounded,
+                                onPressed: widget.onDuplicate!,
+                              ),
                             if (widget.onDelete != null)
                               _CardIconAction(
                                 tooltip: AppLocalizations.tr('Excluir'),
@@ -373,6 +381,7 @@ class DashboardListRow extends StatefulWidget {
     this.onToggleFavorite,
     this.onShare,
     this.onEdit,
+    this.onDuplicate,
     this.onDelete,
   });
 
@@ -382,6 +391,7 @@ class DashboardListRow extends StatefulWidget {
   final VoidCallback? onToggleFavorite;
   final VoidCallback? onShare;
   final VoidCallback? onEdit;
+  final VoidCallback? onDuplicate;
   final VoidCallback? onDelete;
 
   @override
@@ -606,6 +616,12 @@ class _DashboardListRowState extends State<DashboardListRow> {
                           tooltip: AppLocalizations.tr('Editar'),
                           icon: Icons.edit_outlined,
                           onPressed: widget.onEdit!,
+                        ),
+                      if (widget.onDuplicate != null)
+                        _CardIconAction(
+                          tooltip: AppLocalizations.tr('Duplicar'),
+                          icon: Icons.copy_rounded,
+                          onPressed: widget.onDuplicate!,
                         ),
                       if (widget.onDelete != null)
                         _CardIconAction(

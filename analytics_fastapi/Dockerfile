@@ -7,6 +7,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     cmake \
     curl \
+    ffmpeg \
+    r-base \
+    r-cran-jsonlite \
+    r-cran-ggplot2 \
+    r-cran-readxl \
+    r-cran-psych \
+    && Rscript -e "install.packages('moments', repos='https://cloud.r-project.org')" \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

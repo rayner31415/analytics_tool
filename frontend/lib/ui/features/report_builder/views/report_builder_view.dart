@@ -46,6 +46,7 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
   late final AnalyticsFastApiClient _apiClient;
 
   List<String> _tableNames = const [];
+  Map<String, List<String>> _tableColumns = const {};
   List<Map<String, Object?>> _savedReports = const [];
   String? _selectedTable;
   int? _editingReportId;
@@ -89,9 +90,21 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
           .map((t) => t['table'] as String? ?? '')
           .where((n) => n.isNotEmpty)
           .toList();
+      final colsMap = <String, List<String>>{};
+      for (final t in results[0]) {
+        final name = t['table'] as String? ?? '';
+        final rawCols = t['columns'];
+        if (name.isNotEmpty && rawCols is List) {
+          colsMap[name] = rawCols
+              .map((c) => c is Map ? (c['name'] ?? '').toString() : c.toString())
+              .where((c) => c.isNotEmpty)
+              .toList();
+        }
+      }
 
       setState(() {
         _tableNames = tables;
+        _tableColumns = colsMap;
         _selectedTable ??= tables.isNotEmpty ? tables.first : null;
         _savedReports = results[1];
       });
@@ -353,6 +366,26 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
     }
   }
 
+  Future<void> _duplicateActiveReport() async {
+    final repId = _editingReportId;
+    if (repId == null) return;
+    try {
+      final copy = await widget.authClient.duplicateReport(repId);
+      final updated = await widget.authClient.getReports();
+      if (!mounted) return;
+      setState(() => _savedReports = updated);
+      await _loadReport(copy);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Relatório duplicado como "${copy['title']}".'),
+        ),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Erro ao duplicar relatório: $e');
+    }
+  }
+
   Future<void> _saveReport() async {
     if (_tabs.isEmpty) return;
     final initialTitle = _editingReportTitle.isNotEmpty
@@ -531,6 +564,15 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
                 label: Text(AppLocalizations.tr('Nova Aba')),
               ),
               const SizedBox(width: AppTokens.space8),
+              if (AccessPolicy.canEditDashboards(widget.authClient.currentRole) &&
+                  _editingReportId != null) ...[
+                OutlinedButton.icon(
+                  onPressed: _duplicateActiveReport,
+                  icon: const Icon(Icons.copy_rounded, size: 17),
+                  label: Text(AppLocalizations.tr('Duplicar')),
+                ),
+                const SizedBox(width: AppTokens.space8),
+              ],
               if (AccessPolicy.canEditDashboards(widget.authClient.currentRole))
                 FilledButton.icon(
                   onPressed: _tabs.isEmpty ? null : _saveReport,
@@ -600,6 +642,9 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
                                 controller: activeTab.controller,
                                 data: activeTab.rows,
                                 config: activeTab.config,
+                                showFilterBar: true,
+                                initialFilterBarExpanded: true,
+                                columns: _tableColumns[activeTab.tableName],
                               ),
                             ),
                             if (_showChat)

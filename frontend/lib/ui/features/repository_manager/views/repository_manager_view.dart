@@ -130,6 +130,22 @@ class _RepositoryManagerViewState extends State<RepositoryManagerView> {
     switch (action) {
       case RepositoryNodeAction.open:
         await _handleOpenNode(node);
+      case RepositoryNodeAction.duplicate:
+        if (node.isFolder) {
+          _showSnack(
+            AppLocalizations.tr('Duplicação de pastas não é suportada.'),
+            isError: true,
+          );
+          return;
+        }
+        try {
+          final dup = await widget.authClient.duplicateRepositoryNode(node.id);
+          await _viewModel.refresh();
+          if (!mounted) return;
+          _showSnack('Cópia criada: "${dup['name']}".');
+        } catch (e) {
+          if (mounted) _showSnack('Erro ao duplicar: $e', isError: true);
+        }
       case RepositoryNodeAction.rename:
         final result = await showDialog<CreateFolderResult>(
           context: context,

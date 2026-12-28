@@ -141,8 +141,19 @@ class BigQueryConnector(BaseExternalConnector):
                     (connection_config or {}).get("host")
                     or sa_info.get("project_id")
                 )
+                from views.data_sync.query_params import (
+                    build_bigquery_job_config,
+                    extract_query_params,
+                    resolve_macros,
+                )
+
+                resolved_query = resolve_macros(query)
+                params = extract_query_params(connection_config)
+                job_config = build_bigquery_job_config(params, bigquery)
                 bq_client = bigquery.Client(credentials=creds, project=project_id)
-                arrow_table = bq_client.query(query).to_arrow()
+                arrow_table = bq_client.query(
+                    resolved_query, job_config=job_config
+                ).to_arrow()
                 repository.conn.register("_bq_ingest_arrow", arrow_table)
                 try:
                     repository.conn.execute(
@@ -161,6 +172,7 @@ class BigQueryConnector(BaseExternalConnector):
                     "source_type": self.source_type,
                     "mode": "bigquery_service_account",
                     "rows_loaded": row_count,
+                    "params_used": len(params),
                     "synced_at": now_iso,
                 }
             except ImportError:
@@ -234,10 +246,13 @@ class _RdbmsConnector(BaseExternalConnector):
                     username=username,
                     password=password,
                 )
+                from views.data_sync.query_params import resolve_macros
+
+                resolved_query = resolve_macros(query)
                 try:
                     cur = conn.cursor()
                     try:
-                        cur.execute(query)
+                        cur.execute(resolved_query)
                         cols = [d[0] for d in (cur.description or [])]
                         rows = cur.fetchall()
                     finally:

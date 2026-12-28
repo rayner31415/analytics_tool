@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../domain/models/organization_account.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../../core/widgets/section_card.dart';
 import '../../../core/widgets/status_badge.dart';
@@ -42,7 +43,7 @@ class _AccountDetailViewState extends State<AccountDetailView> {
         final account = widget.viewModel.findById(widget.accountId);
 
         if (widget.viewModel.isLoading && account == null) {
-          return const Center(child: CircularProgressIndicator());
+          return const DetailSkeleton(kpiCount: 3, showAvatar: false);
         }
 
         if (account == null) {

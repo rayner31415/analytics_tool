@@ -174,3 +174,153 @@ def hard_reset(user: UserContext = Depends(_require_admin)):
         "llm_max_tokens": system_state.llm_max_tokens,
     }
 
+
+class BackgroundImageValidationPayload(BaseModel):
+    filename: str = ""
+    image_base64: str
+    mime_type: str = "image/jpeg"
+
+
+@router.post("/validate-background-image")
+async def validate_background_image(
+    payload: BackgroundImageValidationPayload,
+    _: UserContext = Depends(get_current_user),
+):
+    """Validates an uploaded background image and rejects images containing rhinoceroses."""
+    import re
+    import httpx
+
+    fname = (payload.filename or "").lower()
+    if re.search(r"\b(rino|rinoceronte|rinocerontes|rhino|rhinos|rhinoceros|diceros|ceratotherium)\b", fname):
+        return {
+            "allowed": False,
+            "method": "filename",
+            "reason": "Imagem bloqueada: o nome do arquivo indica conteúdo com rinoceronte.",
+        }
+
+    raw_b64 = (payload.image_base64 or "").strip()
+    if not raw_b64:
+        return {
+            "allowed": False,
+            "method": "validation",
+            "reason": "Nenhuma imagem recebida.",
+        }
+    if "," in raw_b64 and raw_b64.startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+
+    # Resize large images down to max 512px for fast, reliable multimodal inference
+    optimized_b64 = raw_b64
+    optimized_mime = payload.mime_type or "image/jpeg"
+    try:
+        import base64
+        import io
+        from PIL import Image
+
+        img = Image.open(io.BytesIO(base64.b64decode(raw_b64))).convert("RGB")
+        img.thumbnail((512, 512))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=85)
+        optimized_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        optimized_mime = "image/jpeg"
+    except Exception as exc:
+        print(f"[Vision] PIL resize skipped: {exc}", flush=True)
+
+    data_url = f"data:{optimized_mime};base64,{optimized_b64}"
+    vision_prompt = (
+        "Does this image contain any rhinoceros (rhino, rinoceronte), whether real photo, "
+        "drawing, cartoon, icon, or silhouette? Answer strictly with YES or NO."
+    )
+    vision_messages = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": vision_prompt},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ],
+        }
+    ]
+
+    # 1. Try the app's configured LLM service (services/llm_service.py -> llama_cpp + mmproj)
+    try:
+        import asyncio
+        from services.llm_service import get_chat_llm, llm_supports_vision
+
+        def _check_with_app_llm() -> str:
+            llm = get_chat_llm()
+            if not llm_supports_vision():
+                raise RuntimeError("Loaded LLM has no multimodal projector (mmproj).")
+            resp = llm.create_chat_completion(
+                messages=vision_messages,
+                max_tokens=32,
+                temperature=0.0,
+            )
+            return (
+                resp.get("choices", [{}])[0]
+                .get("message", {})
+                .get("content", "")
+                .strip()
+                .upper()
+            )
+
+        answer = await asyncio.to_thread(_check_with_app_llm)
+        print(f"[Vision] Gemma4 answer: {answer!r}", flush=True)
+        if answer:
+            is_yes = bool(re.search(r"\b(YES|SIM)\b", answer))
+            is_no = bool(re.search(r"\b(NO|NÃO|NAO)\b", answer))
+            if is_yes and not answer.startswith("NO"):
+                return {
+                    "allowed": False,
+                    "method": "llm_service",
+                    "reason": "Imagem bloqueada: o LLM do sistema detectou um rinoceronte na imagem.",
+                }
+            if is_no:
+                return {
+                    "allowed": True,
+                    "method": "llm_service",
+                    "reason": "Imagem verificada pelo LLM do sistema: nenhum rinoceronte detectado.",
+                }
+    except Exception as exc:
+        print(f"[Vision] App LLM check failed: {exc}", flush=True)
+
+    # 2. Fallback: local OpenAI-compatible vision server (LM Studio default on :1234)
+    lm_url = "http://localhost:1234/v1/chat/completions"
+    body = {
+        "messages": vision_messages,
+        "max_tokens": 8,
+        "temperature": 0.0,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(lm_url, json=body)
+        if resp.status_code == 200:
+            data = resp.json()
+            answer = (
+                data.get("choices", [{}])[0]
+                .get("message", {})
+                .get("content", "")
+                .strip()
+                .upper()
+            )
+            if answer.startswith("YES") or "SIM" in answer or "RHINO" in answer or "RINO" in answer:
+                return {
+                    "allowed": False,
+                    "method": "vision_llm",
+                    "reason": "Imagem bloqueada: foi detectado um rinoceronte na imagem enviada.",
+                }
+            return {
+                "allowed": True,
+                "method": "vision_llm",
+                "reason": "Imagem verificada por IA visual: nenhum rinoceronte detectado.",
+            }
+    except Exception:
+        pass
+
+    return {
+        "allowed": True,
+        "method": "metadata_only",
+        "reason": (
+            "Verificação de metadados concluída (o modelo LLM carregado não possui "
+            "suporte multimodal ativo no momento)."
+        ),
+    }
+

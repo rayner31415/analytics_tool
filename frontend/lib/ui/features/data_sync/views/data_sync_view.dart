@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
@@ -315,7 +316,11 @@ class _DataSyncViewState extends State<DataSyncView> {
           const SizedBox(height: 14),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const CardGridSkeleton(
+                    itemCount: 6,
+                    minCardWidth: 280,
+                    cardHeight: 150,
+                  )
                 : _jobs.isEmpty
                     ? Center(
                         child: Column(

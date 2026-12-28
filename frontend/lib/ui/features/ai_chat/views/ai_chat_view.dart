@@ -168,8 +168,15 @@ class _AiChatViewState extends State<AiChatView> {
           role: 'user',
           content: text,
         );
+        await _loadConversations();
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível salvar a mensagem: $e')),
+        );
+      }
+    }
 
     try {
       await for (final chunk in _apiClient.askGemmaStream(
@@ -195,7 +202,13 @@ class _AiChatViewState extends State<AiChatView> {
             content: assistantMsg.text,
           );
           await _loadConversations();
-        } catch (_) {}
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Não foi possível salvar a resposta: $e')),
+            );
+          }
+        }
       }
     } catch (e) {
       if (!mounted) return;

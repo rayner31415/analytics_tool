@@ -11,7 +11,8 @@ enum RepositoryNodeType {
   workspace('workspace', 'Workspace', Icons.apartment_rounded),
   inflation('inflation', 'Análise de Inflação', Icons.trending_up_rounded),
   statistical('statistical', 'Análise Estatística', Icons.functions_rounded),
-  methodology('methodology', 'Metodologia', Icons.menu_book_rounded);
+  methodology('methodology', 'Metodologia', Icons.menu_book_rounded),
+  notebook('notebook', 'Notebook (.ipynb)', Icons.science_rounded);
 
   const RepositoryNodeType(this.apiValue, this.label, this.icon);
 
@@ -37,6 +38,7 @@ enum RepositoryNodeType {
       RepositoryNodeType.inflation => const Color(0xFFEF4444),
       RepositoryNodeType.statistical => const Color(0xFF0EA5E9),
       RepositoryNodeType.methodology => const Color(0xFF14B8A6),
+      RepositoryNodeType.notebook => const Color(0xFFA855F7),
     };
   }
 }
@@ -172,6 +174,7 @@ class RepositoryNode {
       RepositoryNodeType.inflation => AppRoutes.inflationBuilder,
       RepositoryNodeType.statistical => AppRoutes.statisticalLab,
       RepositoryNodeType.methodology => AppRoutes.statisticalLab,
+      RepositoryNodeType.notebook => AppRoutes.notebooks,
     };
   }
 

@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../core/widgets/dashboard_icon_picker.dart';
 import '../../../core/widgets/perspective_viewer_widget.dart';
+import '../../notebooks/models/notebook_models.dart';
+import '../../notebooks/widgets/notebook_output_renderer.dart';
 
 import '../../../core/l10n/app_localizations.dart';
 class MultiTabItem {
@@ -68,7 +72,13 @@ class _MultiTabCanvasWidgetState extends State<MultiTabCanvasWidget>
   late List<MultiTabItem> _tabs;
   TabController? _tabController;
   final Map<String, Object> _tabData = {};
+  final Map<String, String> _tabErrors = {};
   final Set<String> _loadingTabs = {};
+
+  bool _isNotebookTab(MultiTabItem tab) {
+    final t = tab.perspectiveConfig?['type']?.toString();
+    return t == 'notebook_markdown' || t == 'notebook_output';
+  }
 
   @override
   void initState() {
@@ -128,8 +138,10 @@ class _MultiTabCanvasWidgetState extends State<MultiTabCanvasWidget>
 
   Future<void> _loadAllTabs() async {
     for (final tab in _tabs) {
+      if (_isNotebookTab(tab)) continue;
       if (tab.tableName.isNotEmpty &&
           !_tabData.containsKey(tab.id) &&
+          !_tabErrors.containsKey(tab.id) &&
           !_loadingTabs.contains(tab.id)) {
         _loadTab(tab);
       }
@@ -137,7 +149,11 @@ class _MultiTabCanvasWidgetState extends State<MultiTabCanvasWidget>
   }
 
   Future<void> _loadTab(MultiTabItem tab) async {
-    setState(() => _loadingTabs.add(tab.id));
+    if (_isNotebookTab(tab)) return;
+    setState(() {
+      _loadingTabs.add(tab.id);
+      _tabErrors.remove(tab.id);
+    });
     try {
       final bytes = await widget.apiClient.executeQueryArrow(
         'SELECT * FROM ${tab.tableName} LIMIT 100000',
@@ -147,8 +163,13 @@ class _MultiTabCanvasWidgetState extends State<MultiTabCanvasWidget>
         _tabData[tab.id] = bytes;
         _loadingTabs.remove(tab.id);
       });
-    } catch (_) {
-      if (mounted) setState(() => _loadingTabs.remove(tab.id));
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _tabErrors[tab.id] = 'Erro ao carregar dados: $e';
+          _loadingTabs.remove(tab.id);
+        });
+      }
     }
   }
 
@@ -171,6 +192,7 @@ class _MultiTabCanvasWidgetState extends State<MultiTabCanvasWidget>
     setState(() {
       _tabs = List.of(_tabs)..removeAt(index);
       _tabData.remove(removed.id);
+      _tabErrors.remove(removed.id);
       _rebuildController();
     });
     _emit();
@@ -249,6 +271,7 @@ class _MultiTabCanvasWidgetState extends State<MultiTabCanvasWidget>
     setState(() {
       _tabs[index] = updated;
       _tabData.remove(current.id);
+      _tabErrors.remove(current.id);
     });
     _emit();
     _loadTab(updated);
@@ -329,27 +352,80 @@ class _MultiTabCanvasWidgetState extends State<MultiTabCanvasWidget>
   }
 
   Widget _buildTabBody(int index, MultiTabItem tab, ThemeData theme) {
-    final content = _loadingTabs.contains(tab.id)
-        ? const Center(child: CircularProgressIndicator())
-        : tab.tableName.isEmpty
-            ? Center(
-                child: Text(
-                  widget.isEditing
-                      ? 'Arraste um elemento do relatório para esta aba.'
-                      : 'Aba vazia.',
-                  style: theme.textTheme.bodySmall,
+    final cfg = tab.perspectiveConfig;
+    final cfgType = cfg?['type']?.toString();
+    final err = _tabErrors[tab.id];
+
+    Widget content;
+    if (cfgType == 'notebook_markdown') {
+      content = SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: SelectionArea(
+          child: GptMarkdown(
+            (cfg?['markdown'] ?? '').toString(),
+            useDollarSignsForLatex: true,
+          ),
+        ),
+      );
+    } else if (cfgType == 'notebook_output') {
+      final rawOutputs = cfg?['outputs'];
+      final outputs = rawOutputs is List
+          ? rawOutputs
+              .whereType<Map>()
+              .map(
+                (o) => NotebookCellOutput.fromJson(
+                  Map<String, dynamic>.from(o),
                 ),
               )
-            : _tabData[tab.id] == null
-                ? const Center(child: CircularProgressIndicator())
-                : IgnorePointer(
-                    ignoring: widget.isDraggingSidebarTab,
-                    child: PerspectiveViewerWidget(
-                      key: ValueKey('multitab-${tab.id}-${tab.tableName}'),
-                      data: _tabData[tab.id]!,
-                      config: tab.perspectiveConfig,
-                    ),
-                  );
+              .toList()
+          : const <NotebookCellOutput>[];
+      content = outputs.isEmpty
+          ? Center(
+              child: Text(
+                'Célula sem saída registrada.',
+                style: theme.textTheme.bodySmall,
+              ),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(12),
+              child: NotebookOutputRenderer(outputs: outputs),
+            );
+    } else if (_loadingTabs.contains(tab.id)) {
+      content = const TableSkeleton(rows: 5, columns: 4);
+    } else if (tab.tableName.isEmpty) {
+      content = Center(
+        child: Text(
+          widget.isEditing
+              ? 'Arraste um elemento do relatório para esta aba.'
+              : 'Aba vazia.',
+          style: theme.textTheme.bodySmall,
+        ),
+      );
+    } else if (err != null) {
+      content = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            err,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          ),
+        ),
+      );
+    } else if (_tabData[tab.id] == null) {
+      content = const TableSkeleton(rows: 5, columns: 4);
+    } else {
+      content = IgnorePointer(
+        ignoring: widget.isDraggingSidebarTab,
+        child: PerspectiveViewerWidget(
+          key: ValueKey('multitab-${tab.id}-${tab.tableName}'),
+          data: _tabData[tab.id]!,
+          config: tab.perspectiveConfig,
+        ),
+      );
+    }
 
     if (!widget.isEditing && !widget.isDraggingSidebarTab) return content;
 

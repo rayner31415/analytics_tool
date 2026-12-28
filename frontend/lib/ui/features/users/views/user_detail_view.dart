@@ -5,6 +5,7 @@ import '../../../../domain/models/managed_user.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_dropdown_menu.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/skeleton_loader.dart';
 import '../../../core/widgets/page_header.dart';
 import '../../../core/widgets/section_card.dart';
 import '../../../core/widgets/status_badge.dart';
@@ -45,7 +46,7 @@ class _UserDetailViewState extends State<UserDetailView> {
         final user = widget.viewModel.findById(widget.userId);
 
         if (widget.viewModel.isLoading && user == null) {
-          return const Center(child: CircularProgressIndicator());
+          return const DetailSkeleton(kpiCount: 3, showAvatar: true);
         }
 
         if (user == null) {
