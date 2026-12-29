@@ -384,7 +384,7 @@ class _UserAvatarMenu extends StatelessWidget {
         if (user == null) return const SizedBox.shrink();
 
         return PopupMenuButton<String>(
-          tooltip: 'Conta do usuário (${user.name})',
+          tooltip: '${context.t('Conta do usuário')} (${user.name})',
           offset: const Offset(0, 46),
           onSelected: (value) {
             if (value == 'settings') {

@@ -21,7 +21,7 @@ MODULE_CATALOG: list[dict[str, str]] = [
     {"key": "/dashboard", "label": "Dashboard", "group": "Visão Geral"},
     {"key": "/dashboards-list", "label": "Meus Dashboards", "group": "Dashboards & Relatórios"},
     {"key": "/report-builder", "label": "Montar Relatório", "group": "Dashboards & Relatórios"},
-    {"key": "/client-reports", "label": "Relatórios", "group": "Dashboards & Relatórios"},
+    {"key": "/client-reports", "label": "Análises por Cliente", "group": "Dashboards & Relatórios"},
     {"key": "/dashboard-canvas", "label": "Canvas", "group": "Dashboards & Relatórios"},
     {"key": "/visual-analytics", "label": "Visual IA", "group": "IA & Análise"},
     {"key": "/ai-chat", "label": "Chat IA", "group": "IA & Análise"},

@@ -1609,6 +1609,155 @@ class AppLocalizations {
       'en': 'Allowed Tables (Hierarchy: Agency → Client → User)',
       'es': 'Tablas Permitidas (Jerarquía: Agencia → Cliente → Usuario)',
     },
+
+    // ── Sidebar, Tooltips & Missing Keys ────────────────────────────────────
+    'Análises por Cliente': {
+      'en': 'Client Analytics',
+      'es': 'Análisis por Cliente',
+    },
+    'Forecast LSTM': {'en': 'LSTM Forecast', 'es': 'Pronóstico LSTM'},
+    'Perfis de Acesso': {'en': 'Access Profiles', 'es': 'Perfiles de Acceso'},
+    'Conta do usuário': {'en': 'User account', 'es': 'Cuenta de usuario'},
+    'Atalhos & Alertas': {'en': 'Shortcuts & Alerts', 'es': 'Atajos y Alertas'},
+    'Ações maliciosas': {'en': 'Malicious actions', 'es': 'Acciones maliciosas'},
+    'Erros registrados': {'en': 'Recorded errors', 'es': 'Errores registrados'},
+    'Usuários pendentes': {'en': 'Pending users', 'es': 'Usuarios pendientes'},
+    'Usuários sem perfil': {'en': 'Users without profile', 'es': 'Usuarios sin perfil'},
+    'Abrir Notebook do Repositório': {
+      'en': 'Open Notebook from Repository',
+      'es': 'Abrir Notebook del Repositorio',
+    },
+    'Salvar Notebook no Repositório': {
+      'en': 'Save Notebook to Repository',
+      'es': 'Guardar Notebook en el Repositorio',
+    },
+    'Notebook não encontrado': {
+      'en': 'Notebook not found',
+      'es': 'Notebook no encontrado',
+    },
+    'Adicionar Carrossel': {'en': 'Add Carousel', 'es': 'Agregar Carrusel'},
+    'Adicionar filtro': {'en': 'Add filter', 'es': 'Agregar filtro'},
+    'Adicionar parâmetro': {'en': 'Add parameter', 'es': 'Agregar parámetro'},
+    'Remover parâmetro': {'en': 'Remove parameter', 'es': 'Eliminar parámetro'},
+    'Agendamento criado com sucesso!': {
+      'en': 'Schedule created successfully!',
+      'es': '¡Programación creada con éxito!',
+    },
+    'Agendar': {'en': 'Schedule', 'es': 'Programar'},
+    'Apresentar': {'en': 'Present', 'es': 'Presentar'},
+    'Arquivos': {'en': 'Files', 'es': 'Archivos'},
+    'Arquivos do Workspace': {'en': 'Workspace Files', 'es': 'Archivos del Espacio'},
+    'Ativar usuário': {'en': 'Activate user', 'es': 'Activar usuario'},
+    'Desativar usuário': {'en': 'Deactivate user', 'es': 'Desactivar usuario'},
+    'Auto-executar se vazio': {
+      'en': 'Auto-run if empty',
+      'es': 'Auto-ejecutar si está vacío',
+    },
+    'Buscar / Filtros': {'en': 'Search / Filters', 'es': 'Buscar / Filtros'},
+    'Buscar nos dados...': {'en': 'Search data...', 'es': 'Buscar en los datos...'},
+    'Buscar valores...': {'en': 'Search values...', 'es': 'Buscar valores...'},
+    'Carregar arquivo local': {'en': 'Upload local file', 'es': 'Subir archivo local'},
+    'Carregar imagem padrão': {
+      'en': 'Load default image',
+      'es': 'Cargar imagen predeterminada',
+    },
+    'Coluna': {'en': 'Column', 'es': 'Columna'},
+    'Operador': {'en': 'Operator', 'es': 'Operador'},
+    'Valor': {'en': 'Value', 'es': 'Valor'},
+    'Filtros': {'en': 'Filters', 'es': 'Filtros'},
+    'Célula ainda sem saída': {
+      'en': 'Cell has no output yet',
+      'es': 'La celda aún no tiene salida',
+    },
+    'Duplicar': {'en': 'Duplicate', 'es': 'Duplicar'},
+    'Duplicação de pastas não é suportada.': {
+      'en': 'Folder duplication is not supported.',
+      'es': 'No se admite duplicar carpetas.',
+    },
+    'Executar agora': {'en': 'Run now', 'es': 'Ejecutar ahora'},
+    'Execução Agendada de Notebooks': {
+      'en': 'Scheduled Notebook Execution',
+      'es': 'Ejecución Programada de Notebooks',
+    },
+    'Expandir saída': {'en': 'Expand output', 'es': 'Expandir salida'},
+    'Recolher saída': {'en': 'Collapse output', 'es': 'Contraer salida'},
+    'Exportar Notebook para Dashboard': {
+      'en': 'Export Notebook to Dashboard',
+      'es': 'Exportar Notebook al Panel',
+    },
+    'Inflação de Mídia': {'en': 'Media Inflation', 'es': 'Inflación de Medios'},
+    'Inserir código de leitura': {
+      'en': 'Insert read code',
+      'es': 'Insertar código de lectura',
+    },
+    'Macros rápidas:': {'en': 'Quick macros:', 'es': 'Macros rápidas:'},
+    'Nenhum agendamento cadastrado para este notebook.': {
+      'en': 'No schedules registered for this notebook.',
+      'es': 'No hay programaciones registradas para este notebook.',
+    },
+    'Nenhum arquivo enviado para este notebook.': {
+      'en': 'No files uploaded for this notebook.',
+      'es': 'No hay archivos subidos para este notebook.',
+    },
+    'Nenhuma execução registrada ainda.': {
+      'en': 'No executions recorded yet.',
+      'es': 'Aún no hay ejecuciones registradas.',
+    },
+    'Nome do widget': {'en': 'Widget name', 'es': 'Nombre del widget'},
+    'Nome do widget no Dashboard': {
+      'en': 'Widget name on Dashboard',
+      'es': 'Nombre del widget en el Panel',
+    },
+    'Novo Agendamento para este Notebook': {
+      'en': 'New Schedule for this Notebook',
+      'es': 'Nueva Programación para este Notebook',
+    },
+    'Não foi possível ler a imagem.': {
+      'en': 'Could not read image.',
+      'es': 'No se pudo leer la imagen.',
+    },
+    'Parâmetros da Query (ex: TVF BigQuery)': {
+      'en': 'Query Parameters (e.g. BigQuery TVF)',
+      'es': 'Parámetros de Consulta (ej: TVF BigQuery)',
+    },
+    'Prévia do Layout (12 colunas)': {
+      'en': 'Layout Preview (12 columns)',
+      'es': 'Vista Previa del Diseño (12 columnas)',
+    },
+    'Selecione ao menos uma célula para visualizar o layout.': {
+      'en': 'Select at least one cell to preview the layout.',
+      'es': 'Seleccione al menos una celda para ver el diseño.',
+    },
+    'Selecione o meio de mídia para explorar sumário, variações de inflação e dados detalhados.': {
+      'en': 'Select a media channel to explore summary, inflation variations, and detailed data.',
+      'es': 'Seleccione un medio para explorar el resumen, variaciones de inflación y datos detallados.',
+    },
+    'Selecione um cliente e explore os meios de mídia vinculados.': {
+      'en': 'Select a client and explore linked media channels.',
+      'es': 'Seleccione un cliente y explore los medios vinculados.',
+    },
+    'Título do Dashboard': {'en': 'Dashboard Title', 'es': 'Título del Panel'},
+    'Verificando imagem...': {'en': 'Checking image...', 'es': 'Verificando imagen...'},
+    'Widgets (nomeie, reordene e defina tamanho)': {
+      'en': 'Widgets (name, reorder, and resize)',
+      'es': 'Widgets (nombre, reordene y redimensione)',
+    },
+    // ── Media Channels & Client Access ──────────────────────────────────────
+    'Meios de Mídia': {'en': 'Media Channels', 'es': 'Medios de Comunicación'},
+    'Mídias por Cliente': {'en': 'Media per Client', 'es': 'Medios por Cliente'},
+    'Clientes por Usuário': {'en': 'Clients per User', 'es': 'Clientes por Usuario'},
+    'Acessos & Vínculos': {'en': 'Access & Links', 'es': 'Accesos y Vínculos'},
+    'Novo Meio': {'en': 'New Channel', 'es': 'Nuevo Medio'},
+    'Vincular Meio': {'en': 'Link Channel', 'es': 'Vincular Medio'},
+    'Clientes': {'en': 'Clients', 'es': 'Clientes'},
+    'Agências': {'en': 'Agencies', 'es': 'Agencias'},
+    'Países': {'en': 'Countries', 'es': 'Países'},
+    'Todas as categorias': {'en': 'All categories', 'es': 'Todas las categorías'},
+    'Limpar filtros': {'en': 'Clear filters', 'es': 'Limpiar filtros'},
+    'Explorador (Perspective)': {
+      'en': 'Explorer (Perspective)',
+      'es': 'Explorador (Perspective)',
+    },
   };
 }
 

@@ -37,8 +37,6 @@ class AppSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = context.semanticColors;
     final width = collapsed
         ? AppTokens.sidebarCollapsedWidth
         : AppTokens.sidebarExpandedWidth;
@@ -82,41 +80,6 @@ class AppSidebar extends StatelessWidget {
                       onTap: () => onSelectIndex(entry.branchIndex),
                     ),
                   ),
-                if (!collapsed && accounts.isNotEmpty) ...[
-                  const SizedBox(height: AppTokens.space20),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space12,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          context.t('Workspaces'),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        if (onOpenAccounts != null)
-                          IconButton(
-                            tooltip: context.t('Gerenciar contas'),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: onOpenAccounts,
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppTokens.space4),
-                  for (var i = 0; i < accounts.length; i++)
-                    _WorkspaceLabelTile(
-                      account: accounts[i],
-                      dotColor: semantic
-                          .chartPalette[i % semantic.chartPalette.length],
-                      selected: accounts[i].id == activeAccountId,
-                      onTap: () => onSelectAccount?.call(accounts[i].id),
-                    ),
-                ],
               ],
             ),
           ),
@@ -270,62 +233,5 @@ class _GmailNavPill extends StatelessWidget {
             child: Tooltip(message: context.t(item.label), child: pill),
           )
         : pill;
-  }
-}
-
-class _WorkspaceLabelTile extends StatelessWidget {
-  const _WorkspaceLabelTile({
-    required this.account,
-    required this.dotColor,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final OrganizationAccount account;
-  final Color dotColor;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = context.semanticColors;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTokens.space2),
-      child: Material(
-        color: selected
-            ? semantic.activeNavPill.withValues(alpha: 0.55)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppTokens.radiusPill),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppTokens.radiusPill),
-          child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
-            child: Row(
-              children: [
-                Icon(Icons.label_rounded, size: 16, color: dotColor),
-                const SizedBox(width: AppTokens.space12),
-                Expanded(
-                  child: Text(
-                    account.name,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: selected
-                          ? theme.colorScheme.onPrimaryContainer
-                          : theme.colorScheme.onSurfaceVariant,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

@@ -64,7 +64,7 @@ async def run_query(
         await _log_audit(request, "malicious_sql", f"{exc} | SQL: {body.sql[:300]}", 400)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        await _log_audit(request, "sql_error", f"{exc} | SQL: {sql[:300]}", 400)
+        await _log_audit(request, "sql_error", f"{exc} | SQL: {body.sql[:300]}", 400)
         raise HTTPException(status_code=400, detail=f"Erro na query: {exc}") from exc
 
 

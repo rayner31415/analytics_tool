@@ -9,6 +9,9 @@ import '../../../core/widgets/app_data_table.dart';
 import '../../../core/widgets/dynamic_form/dynamic_form.dart';
 import '../../../core/widgets/dynamic_form/dynamic_form_field.dart';
 import '../widgets/admin_access_matrix_tab.dart';
+import '../widgets/admin_client_media_tab.dart';
+import '../widgets/admin_media_channels_tab.dart';
+import '../widgets/admin_user_clients_tab.dart';
 import '../widgets/admin_stepper_dialogs.dart';
 import '../widgets/admin_summary_bar.dart';
 
@@ -75,7 +78,7 @@ class _AdminManagementViewState extends State<AdminManagementView>
   List<Map<String, Object?>> _dashboards = const [];
   List<String> _availableTables = const [];
 
-  int get _tabCount => _client.isAdmin ? 5 : 4;
+  int get _tabCount => _client.isAdmin ? 8 : 6;
 
   @override
   void initState() {
@@ -840,26 +843,39 @@ class _AdminManagementViewState extends State<AdminManagementView>
               tabAlignment: TabAlignment.start,
               dividerColor: Colors.transparent,
               tabs: [
-                const Tab(
-                  icon: Icon(Icons.business_center_outlined, size: 18),
-                  text: 'Clientes',
+                Tab(
+                  icon: const Icon(Icons.business_center_outlined, size: 18),
+                  text: context.t('Clientes'),
                 ),
-                const Tab(
-                  icon: Icon(Icons.apartment_outlined, size: 18),
-                  text: 'Agências',
+                Tab(
+                  icon: const Icon(Icons.apartment_outlined, size: 18),
+                  text: context.t('Agências'),
                 ),
-                const Tab(
-                  icon: Icon(Icons.public_outlined, size: 18),
-                  text: 'Países',
+                Tab(
+                  icon: const Icon(Icons.public_outlined, size: 18),
+                  text: context.t('Países'),
                 ),
-                const Tab(
-                  icon: Icon(Icons.group_outlined, size: 18),
-                  text: 'Usuários',
+                Tab(
+                  icon: const Icon(Icons.group_outlined, size: 18),
+                  text: context.t('Usuários'),
+                ),
+                Tab(
+                  icon: const Icon(Icons.campaign_outlined, size: 18),
+                  text: context.t('Meios de Mídia'),
+                ),
+                Tab(
+                  icon: const Icon(Icons.link_rounded, size: 18),
+                  text: context.t('Mídias por Cliente'),
                 ),
                 if (_client.isAdmin)
-                  const Tab(
-                    icon: Icon(Icons.key_rounded, size: 18),
-                    text: 'Acessos & Vínculos',
+                  Tab(
+                    icon: const Icon(Icons.assignment_ind_outlined, size: 18),
+                    text: context.t('Clientes por Usuário'),
+                  ),
+                if (_client.isAdmin)
+                  Tab(
+                    icon: const Icon(Icons.key_rounded, size: 18),
+                    text: context.t('Acessos & Vínculos'),
                   ),
               ],
             ),
@@ -876,6 +892,27 @@ class _AdminManagementViewState extends State<AdminManagementView>
                       _buildAgenciesTab(),
                       _buildCountriesTab(),
                       _buildUsersTab(),
+                      AdminMediaChannelsTab(
+                        client: _client,
+                        availableTables: _availableTables,
+                        onUpdated: () => widget.onDataMutated?.call(),
+                      ),
+                      AdminClientMediaTab(
+                        client: _client,
+                        clients: _clients.items,
+                        availableTables: _availableTables,
+                        onUpdated: () => widget.onDataMutated?.call(),
+                      ),
+                      if (_client.isAdmin)
+                        AdminUserClientsTab(
+                          client: _client,
+                          users: _users.items,
+                          clients: _clients.items,
+                          onUpdated: () {
+                            widget.onDataMutated?.call();
+                            _loadAll();
+                          },
+                        ),
                       if (_client.isAdmin)
                         AdminAccessMatrixTab(
                           client: _client,

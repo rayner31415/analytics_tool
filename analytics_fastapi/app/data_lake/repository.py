@@ -74,7 +74,7 @@ class DuckDBRepository(AnalyticalRepository):
 
     def is_table_allowed(self, table_name: str, user: UserContext | None) -> bool:
         """Checks hierarchical table access (Agency -> Client -> User)."""
-        if user is None or user.role == "admin" or user.allowed_tables is None:
+        if user is None or user.role in {"admin", "manager_global"} or user.allowed_tables is None:
             return True
         user_temps = self._user_temp_tables.get(user.user_id, set())
         if table_name in user_temps:
@@ -83,7 +83,7 @@ class DuckDBRepository(AnalyticalRepository):
 
     def _assert_sql_tables_allowed(self, sql: str, user: UserContext) -> None:
         """Blocks SQL referencing any DuckDB table the user is not authorized to access."""
-        if user.role == "admin" or user.allowed_tables is None:
+        if user.role in {"admin", "manager_global"} or user.allowed_tables is None:
             return
         existing_lower = {t.lower(): t for t in self._existing_tables() if t != "_mv_metadata"}
         cte_names = {

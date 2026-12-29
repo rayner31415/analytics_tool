@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/permissions/access_policy.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -30,6 +31,7 @@ class _AccessProfilesViewState extends State<AccessProfilesView>
   final _nameCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _tableInputCtrl = TextEditingController();
+  final _tableFilterCtrl = TextEditingController();
 
   bool _loading = true;
   bool _saving = false;
@@ -39,6 +41,7 @@ class _AccessProfilesViewState extends State<AccessProfilesView>
   List<Map<String, dynamic>> _users = [];
   List<Map<String, String>> _moduleCatalog = [];
   List<Map<String, String>> _permCatalog = [];
+  List<String> _availableTables = [];
 
   int? _selectedProfileId;
   bool _isCreatingNew = false;
@@ -79,6 +82,7 @@ class _AccessProfilesViewState extends State<AccessProfilesView>
     _nameCtrl.dispose();
     _descCtrl.dispose();
     _tableInputCtrl.dispose();
+    _tableFilterCtrl.dispose();
     super.dispose();
   }
 
@@ -97,6 +101,22 @@ class _AccessProfilesViewState extends State<AccessProfilesView>
       final profiles = results[1] as List<Map<String, dynamic>>;
       final usersResp = results[2] as PaginatedResponse;
 
+      List<String> discoveredTables = _availableTables;
+      try {
+        final rawTables =
+            await AnalyticsFastApiClient(authClient: widget.authClient)
+                .getTables();
+        discoveredTables = rawTables
+            .map((t) => '${t['table'] ?? ''}'.trim())
+            .where((t) => t.isNotEmpty)
+            .toList()
+          ..sort();
+      } catch (_) {}
+
+      if (!mounted) return;
+      setState(() {
+        _availableTables = discoveredTables;
+      });
       final rawMods = (catalog['modules'] as List?) ?? const [];
       final rawPerms = (catalog['permissions'] as List?) ?? const [];
       final parsedUsers = usersResp.items
@@ -643,11 +663,59 @@ class _AccessProfilesViewState extends State<AccessProfilesView>
           ],
         ),
         const SizedBox(height: 12),
+        if (_selectedTables.isNotEmpty) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _selectedTables.map((t) {
+              return Chip(
+                avatar: Icon(
+                  t == '*' ? Icons.all_inclusive_rounded : Icons.check_rounded,
+                  size: 16,
+                ),
+                label: Text(
+                  t == '*' ? 'Todas as tabelas (*)' : t,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+                onDeleted: () => setState(() => _selectedTables.remove(t)),
+              );
+            }).toList(),
+          ),
+          const Divider(height: 24),
+        ],
+        Row(
+          children: [
+            Text(
+              'Tabelas disponíveis no DuckDB (${_availableTables.length})',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const Spacer(),
+            if (_selectedTables.isNotEmpty)
+              TextButton(
+                onPressed: () => setState(() => _selectedTables.clear()),
+                child: const Text('Limpar seleção'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _tableFilterCtrl,
+          decoration: const InputDecoration(
+            isDense: true,
+            prefixIcon: Icon(Icons.search_rounded, size: 18),
+            hintText: 'Filtrar tabelas do banco...',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 8),
         Expanded(
-          child: _selectedTables.isEmpty
+          child: _availableTables.isEmpty
               ? Center(
                   child: Text(
-                    'Nenhuma tabela atribuída a este perfil.',
+                    'Nenhuma tabela carregada do DuckDB. Digite o nome acima para adicionar manualmente.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: cs.onSurfaceVariant,
                     ),
@@ -657,13 +725,44 @@ class _AccessProfilesViewState extends State<AccessProfilesView>
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: _selectedTables.map((t) {
-                      return Chip(
-                        label: Text(t == '*' ? 'Todas as tabelas (*)' : t),
-                        onDeleted: () =>
-                            setState(() => _selectedTables.remove(t)),
-                      );
-                    }).toList(),
+                    children: _availableTables
+                        .where((t) {
+                          final q = _tableFilterCtrl.text.trim().toLowerCase();
+                          return q.isEmpty || t.toLowerCase().contains(q);
+                        })
+                        .map((t) {
+                          final low = t.toLowerCase();
+                          final isAll = _selectedTables.contains('*');
+                          final isSelected =
+                              isAll || _selectedTables.contains(low);
+                          return FilterChip(
+                            avatar: const Icon(
+                              Icons.table_chart_outlined,
+                              size: 14,
+                            ),
+                            label: Text(
+                              t,
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 12,
+                              ),
+                            ),
+                            selected: isSelected,
+                            onSelected: (checked) {
+                              setState(() {
+                                if (isAll) {
+                                  _selectedTables.remove('*');
+                                }
+                                if (checked) {
+                                  _selectedTables.add(low);
+                                } else {
+                                  _selectedTables.remove(low);
+                                }
+                              });
+                            },
+                          );
+                        })
+                        .toList(),
                   ),
                 ),
         ),

@@ -1151,4 +1151,101 @@ class CoreDjangoClient {
     );
     return Map<String, dynamic>.from(response.data ?? const {});
   }
+
+  // ── Media Channels ──────────────────────────────────────────────────────────
+
+  Future<List<Map<String, Object?>>> listMediaChannels({
+    bool? activeOnly,
+    String? search,
+  }) async {
+    final params = <String, dynamic>{};
+    if (activeOnly != null) params['active'] = activeOnly ? 'true' : 'false';
+    if (search != null && search.trim().isNotEmpty) {
+      params['search'] = search.trim();
+    }
+    final response = await _dio.get<Object?>(
+      '/media-channels/',
+      queryParameters: params.isEmpty ? null : params,
+    );
+    return PaginatedResponse.fromResponse(response.data).items;
+  }
+
+  Future<Map<String, Object?>> createMediaChannel(
+    Map<String, Object?> payload,
+  ) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/media-channels/',
+      data: payload,
+    );
+    return (response.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<Map<String, Object?>> updateMediaChannel(
+    int id,
+    Map<String, Object?> payload,
+  ) async {
+    final response = await _dio.patch<Map<String, dynamic>>(
+      '/media-channels/$id/',
+      data: payload,
+    );
+    return (response.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<void> deleteMediaChannel(int id) async {
+    await _dio.delete<void>('/media-channels/$id/');
+  }
+
+  // ── Client ↔ Media Channel Links ───────────────────────────────────────────
+
+  Future<List<Map<String, Object?>>> listClientMediaLinks({
+    int? clientId,
+    int? mediaChannelId,
+    bool? activeOnly,
+  }) async {
+    final params = <String, dynamic>{};
+    if (clientId != null) params['client'] = clientId;
+    if (mediaChannelId != null) params['media_channel'] = mediaChannelId;
+    if (activeOnly != null) params['active'] = activeOnly ? 'true' : 'false';
+    final response = await _dio.get<Object?>(
+      '/client-media-links/',
+      queryParameters: params.isEmpty ? null : params,
+    );
+    return PaginatedResponse.fromResponse(response.data).items;
+  }
+
+  Future<Map<String, Object?>> createClientMediaLink(
+    Map<String, Object?> payload,
+  ) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/client-media-links/',
+      data: payload,
+    );
+    return (response.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<Map<String, Object?>> updateClientMediaLink(
+    int id,
+    Map<String, Object?> payload,
+  ) async {
+    final response = await _dio.patch<Map<String, dynamic>>(
+      '/client-media-links/$id/',
+      data: payload,
+    );
+    return (response.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<void> deleteClientMediaLink(int id) async {
+    await _dio.delete<void>('/client-media-links/$id/');
+  }
+
+  Future<Map<String, Object?>> setUserClients(
+    int userId,
+    List<int> clientIds,
+  ) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/users/$userId/set-clients/',
+      data: {'client_ids': clientIds},
+    );
+    return (response.data ?? const {}).cast<String, Object?>();
+  }
 }

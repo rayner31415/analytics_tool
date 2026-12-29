@@ -56,6 +56,10 @@ async def _fetch_allowed_tables(token: str) -> set[str] | None:
                     detail="Usuário desativado ou sem permissão para realizar ações.",
                 )
             if resp.status_code != 200:
+                print(
+                    f"[AUTH] _fetch_allowed_tables failed: "
+                    f"status={resp.status_code} body={resp.text[:200]}"
+                )
                 return set()
             payload = resp.json()
             if payload.get("is_admin") is True or payload.get("allowed_tables") is None:
@@ -64,7 +68,8 @@ async def _fetch_allowed_tables(token: str) -> set[str] | None:
             return {str(t).strip().lower() for t in raw if str(t).strip()}
     except HTTPException:
         raise
-    except Exception:
+    except Exception as exc:
+        print(f"[AUTH] _fetch_allowed_tables error: {exc}")
         return set()
 
 
@@ -148,6 +153,8 @@ async def decode_user_from_token(token: str) -> UserContext:
     if role == "admin":
         allowed_tables = None
         allowed_modules = None
+    elif role == "manager_global":
+        allowed_tables = None
     if role not in {"admin", "manager_global"}:
         allowed_clients = await _fetch_allowed_clients(token)
 

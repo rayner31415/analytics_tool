@@ -8,6 +8,7 @@ import '../../ui/features/access_profiles/views/access_profiles_view.dart';
 import '../../ui/features/accounts/views/account_detail_view.dart';
 import '../../ui/features/accounts/views/accounts_view.dart';
 import '../../ui/features/auth/views/login_view.dart';
+import '../../ui/features/dashboard/views/client_media_dashboard_view.dart';
 import '../../ui/features/dashboard/views/client_retail_dashboard_view.dart';
 import '../../ui/features/dashboard_canvas/views/dashboard_canvas_view.dart';
 import '../../ui/features/dashboards_list/views/dashboard_viewer_view.dart';
@@ -183,7 +184,7 @@ GoRouter createAppRouter(AppDependencies dependencies) {
               GoRoute(
                 path: AppRoutes.clientReports,
                 name: 'client-reports',
-                builder: (context, state) => ClientRetailDashboardView(
+                builder: (context, state) => ClientMediaDashboardView(
                   authClient: dependencies.coreDjangoClient,
                 ),
               ),

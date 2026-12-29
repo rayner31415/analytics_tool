@@ -23,10 +23,14 @@ class EChartsView extends StatefulWidget {
   const EChartsView({
     super.key,
     required this.option,
+    this.interactive = true,
   });
 
   /// ECharts configuration map (converted to JS via [JSObject]).
   final Map<String, Object?> option;
+
+  /// Whether mouse hover, tooltips, zoom, and click interactions are enabled.
+  final bool interactive;
 
   @override
   State<EChartsView> createState() => _EChartsViewState();
@@ -47,7 +51,7 @@ class _EChartsViewState extends State<EChartsView> {
     _container = web.HTMLDivElement()
       ..style.width = '100%'
       ..style.height = '100%'
-      ..style.pointerEvents = 'none';
+      ..style.pointerEvents = widget.interactive ? 'auto' : 'none';
 
     ui_web.platformViewRegistry.registerViewFactory(
       _viewType,
@@ -72,6 +76,9 @@ class _EChartsViewState extends State<EChartsView> {
   @override
   void didUpdateWidget(covariant EChartsView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.interactive != oldWidget.interactive) {
+      _container.style.pointerEvents = widget.interactive ? 'auto' : 'none';
+    }
     _chart?.setOption(widget.option.jsify(), true);
   }
 

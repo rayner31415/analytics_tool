@@ -10,6 +10,7 @@ from .models import (
     ChatConversation,
     ChatMessage,
     Client,
+    ClientMediaLink,
     Country,
     DashboardCanvas,
     DashboardCanvasItem,
@@ -17,6 +18,7 @@ from .models import (
     DataSyncJob,
     DataSyncRunLog,
     InflationAnalysis,
+    MediaChannel,
     Report,
     ReportShare,
     ReportTab,
@@ -68,6 +70,20 @@ class SavedAnalysisAdmin(admin.ModelAdmin):
     list_display = ("title", "kind", "user", "updated_at")
     list_filter = ("kind",)
     search_fields = ("title", "user__email")
+
+
+@admin.register(ClientMediaLink)
+class ClientMediaLinkAdmin(admin.ModelAdmin):
+    list_display = ("client", "media_channel", "is_active", "updated_at")
+    list_filter = ("is_active", "media_channel")
+    search_fields = ("client__name", "media_channel__name")
+
+
+@admin.register(MediaChannel)
+class MediaChannelAdmin(admin.ModelAdmin):
+    list_display = ("name", "code", "color_hex", "is_active", "updated_at")
+    search_fields = ("name", "code")
+    list_filter = ("is_active",)
 
 
 @admin.register(Report)

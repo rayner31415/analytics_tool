@@ -3,6 +3,8 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
 
 from .access_profiles_api import AccessProfileViewSet
+from .client_media_api import ClientMediaLinkViewSet
+from .media_channels_api import MediaChannelViewSet
 from .notebook_schedule_api import NotebookScheduleViewSet
 from .views import (
     AgencyViewSet,
@@ -44,6 +46,8 @@ router.register(r"data-sync-jobs", DataSyncJobViewSet, basename="data-sync-job")
 router.register(r"notebooks", NotebookDocumentViewSet, basename="notebook")
 router.register(r"notebook-schedules", NotebookScheduleViewSet, basename="notebook-schedule")
 router.register(r"access-profiles", AccessProfileViewSet, basename="access-profile")
+router.register(r"media-channels", MediaChannelViewSet, basename="media-channel")
+router.register(r"client-media-links", ClientMediaLinkViewSet, basename="client-media-link")
 
 urlpatterns = [
     path("auth/token/", CustomTokenObtainPairView.as_view(), name="token_obtain_pair"),

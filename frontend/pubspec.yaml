@@ -51,6 +51,7 @@ dependencies:
   sliver_dashboard: ^2.2.0
   excel: ^4.0.6
   genui: ^0.10.4
+  material_symbols_icons: ^4.2960.0
 
 dev_dependencies:
   flutter_test:

@@ -38,7 +38,10 @@ def resolve_user_allowed_tables(user: User) -> list[str] | None:
     Returns `None` for admins (unrestricted access). For non-admin users,
     narrows down from Agency -> Clients of that Agency -> User.
     """
-    if user.is_superuser or user.role == User.Role.ADMIN:
+    if user.is_superuser or user.role in {
+        User.Role.ADMIN,
+        User.Role.MANAGER_GLOBAL,
+    }:
         return None
 
     def _norm(raw) -> set[str]:
@@ -225,6 +228,13 @@ class UserSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, min_length=6)
     country_name = serializers.CharField(source="country.name", read_only=True)
     agency_name = serializers.CharField(source="agency.name", read_only=True)
+    assigned_clients = serializers.PrimaryKeyRelatedField(
+        many=True,
+        queryset=Client.objects.all(),
+        required=False,
+    )
+    assigned_client_names = serializers.SerializerMethodField()
+    client_access_source = serializers.SerializerMethodField()
     shared_report_ids = serializers.SerializerMethodField()
     shared_dashboard_ids = serializers.SerializerMethodField()
     effective_allowed_tables = serializers.SerializerMethodField()
@@ -243,6 +253,9 @@ class UserSerializer(serializers.ModelSerializer):
             "country_name",
             "agency",
             "agency_name",
+            "assigned_clients",
+            "assigned_client_names",
+            "client_access_source",
             "allowed_tables",
             "effective_allowed_tables",
             "shared_report_ids",
@@ -255,6 +268,15 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_effective_allowed_tables(self, obj):
         return resolve_user_allowed_tables(obj)
+
+    def get_assigned_client_names(self, obj):
+        return list(obj.assigned_clients.values_list("name", flat=True))
+
+    def get_client_access_source(self, obj):
+        from .client_access import resolve_accessible_clients
+
+        _, source = resolve_accessible_clients(obj)
+        return source
 
     def get_shared_report_ids(self, obj):
         return list(

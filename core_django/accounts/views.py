@@ -129,20 +129,10 @@ class ClientViewSet(viewsets.ModelViewSet):
     search_fields = ["name", "code", "agencies__name", "agencies__country__name"]
 
     def get_queryset(self):
-        user = self.request.user
-        base_qs = Client.objects.select_related("agency").prefetch_related(
-            "agencies", "agencies__country"
-        )
-        if user.is_superuser or user.role in {
-            User.Role.ADMIN,
-            User.Role.MANAGER_GLOBAL,
-        }:
-            return base_qs.distinct()
-        if user.agency_id:
-            return base_qs.filter(
-                Q(agencies__id=user.agency_id) | Q(agency_id=user.agency_id)
-            ).distinct()
-        return base_qs.none()
+        from .client_access import resolve_accessible_clients
+
+        qs, _ = resolve_accessible_clients(self.request.user)
+        return qs
 
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -184,6 +174,53 @@ class UserViewSet(viewsets.ModelViewSet):
             {
                 "is_admin": tables is None,
                 "allowed_tables": tables,
+            }
+        )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="set-clients",
+        permission_classes=[CanManageUsers],
+    )
+    def set_clients(self, request, pk=None):
+        """Assigns explicit clients to a user (empty list restores agency inheritance)."""
+        target_user = self.get_object()
+        raw_ids = request.data.get("client_ids", [])
+        if not isinstance(raw_ids, list):
+            return Response(
+                {"detail": "client_ids deve ser uma lista de IDs."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        valid_clients = Client.objects.filter(id__in=raw_ids)
+        target_user.assigned_clients.set(valid_clients)
+
+        AuditLog.objects.create(
+            user=request.user if request.user.is_authenticated else None,
+            user_email=getattr(request.user, "email", "") or "",
+            event_type="user_clients_updated",
+            method=request.method or "POST",
+            path=request.path or "",
+            status_code=200,
+            details=(
+                f"Usuário '{target_user.email}' | "
+                f"assigned_clients={list(valid_clients.values_list('name', flat=True))}"
+            )[:1800],
+        )
+
+        from .client_access import resolve_accessible_clients
+
+        _, access_source = resolve_accessible_clients(target_user)
+        return Response(
+            {
+                "user_id": target_user.id,
+                "assigned_clients": list(
+                    target_user.assigned_clients.values_list("id", flat=True)
+                ),
+                "assigned_client_names": list(
+                    target_user.assigned_clients.values_list("name", flat=True)
+                ),
+                "client_access_source": access_source,
             }
         )
 

@@ -16,6 +16,7 @@ from views.forecast.router import router as forecast_router
 from views.inflation.router import router as inflation_router
 from views.insights.router import router as insights_router
 from views.mcp.router import router as mcp_router
+from views.media.router import router as media_router
 from views.notebooks.router import router as notebooks_router
 from views.notebooks.scheduler import notebook_scheduler
 from views.notebooks.schedules_router import router as notebook_schedules_router
@@ -97,6 +98,7 @@ app.include_router(forecast_router)
 app.include_router(inflation_router)
 app.include_router(insights_router)
 app.include_router(mcp_router)
+app.include_router(media_router)
 app.include_router(notebook_schedules_router)
 app.include_router(notebooks_router)
 app.include_router(reports_router)

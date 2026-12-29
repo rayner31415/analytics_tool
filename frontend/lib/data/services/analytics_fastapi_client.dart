@@ -572,5 +572,38 @@ class AnalyticsFastApiClient {
     final raw = (resp.data?['runs'] as List?) ?? const [];
     return raw.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
   }
+
+  // ── Media Channels Summary ──────────────────────────────────────────────────
+
+  Future<Map<String, Object?>> getMediaChannelSummary({
+    required String channelCode,
+    required List<String> tables,
+    String? startDate,
+    String? endDate,
+    String? search,
+    String? category,
+  }) async {
+    final params = <String, dynamic>{
+      'channel_code': channelCode,
+      'tables': tables.isEmpty ? 'retail_price' : tables.join(','),
+    };
+    if (startDate != null && startDate.isNotEmpty) {
+      params['start_date'] = startDate;
+    }
+    if (endDate != null && endDate.isNotEmpty) {
+      params['end_date'] = endDate;
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      params['search'] = search.trim();
+    }
+    if (category != null && category.trim().isNotEmpty) {
+      params['category'] = category.trim();
+    }
+    final resp = await _dio.get<Map<String, dynamic>>(
+      '/api/media/summary',
+      queryParameters: params,
+    );
+    return (resp.data ?? const {}).cast<String, Object?>();
+  }
 }
 

@@ -106,6 +106,11 @@ class User(AbstractUser):
         blank=True,
         related_name="users",
     )
+    assigned_clients = models.ManyToManyField(
+        Client,
+        blank=True,
+        related_name="assigned_users",
+    )
     allowed_tables = models.JSONField(default=list, blank=True)
     default_background_asset = models.CharField(
         max_length=255,
@@ -950,3 +955,49 @@ class AccessProfile(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class MediaChannel(models.Model):
+    """Registered media channel linked to DuckDB tables for summary dashboards."""
+
+    name = models.CharField(max_length=120, unique=True)
+    code = models.SlugField(max_length=64, unique=True)
+    description = models.TextField(blank=True, default="")
+    color_hex = models.CharField(max_length=16, default="#6366F1")
+    icon_name = models.CharField(max_length=64, default="campaign")
+    source_tables = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.code})"
+
+
+class ClientMediaLink(models.Model):
+    """Links a Client to a MediaChannel with client-specific DuckDB source tables."""
+
+    client = models.ForeignKey(
+        Client,
+        on_delete=models.CASCADE,
+        related_name="media_links",
+    )
+    media_channel = models.ForeignKey(
+        MediaChannel,
+        on_delete=models.CASCADE,
+        related_name="client_links",
+    )
+    source_tables = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["client__name", "media_channel__name"]
+        unique_together = [("client", "media_channel")]
+
+    def __str__(self) -> str:
+        return f"{self.client.name} ↔ {self.media_channel.name}"

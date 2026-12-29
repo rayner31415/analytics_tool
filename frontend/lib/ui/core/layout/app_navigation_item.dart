@@ -59,7 +59,7 @@ const List<AppNavigationItem> appNavigationItems = [
     path: '/visual-analytics',
   ),
   AppNavigationItem(
-    label: 'Relatórios',
+    label: 'Análises por Cliente',
     icon: Icons.bar_chart_outlined,
     selectedIcon: Icons.bar_chart_rounded,
     path: '/client-reports',
