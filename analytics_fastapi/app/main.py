@@ -2,11 +2,12 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 import time
 
-from fastapi import FastAPI, Request, WebSocket
+from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from config import settings
+from core.messaging import friendly_api_error
 from data_lake.factory import repository
 from perspective_ws import PerspectiveManager
 from views.data.router import router as data_router
@@ -50,6 +51,23 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(HTTPException)
+async def sanitized_http_exception_handler(_request: Request, exc: HTTPException):
+    payload = friendly_api_error(str(exc.detail or ""), status_code=exc.status_code)
+    return JSONResponse(status_code=exc.status_code, content=payload)
+
+
+@app.exception_handler(Exception)
+async def sanitized_unhandled_exception_handler(_request: Request, exc: Exception):
+    print(f"[ERROR] Unhandled FastAPI exception: {type(exc).__name__}: {exc}")
+    payload = friendly_api_error(
+        "Erro interno no servidor.",
+        status_code=500,
+        context="Ocorreu um erro interno ao processar sua solicitação. Tente novamente.",
+    )
+    return JSONResponse(status_code=500, content=payload)
 
 _RATE_LIMIT_WINDOW = 60.0
 _RATE_LIMIT_MAX_REQUESTS = 120

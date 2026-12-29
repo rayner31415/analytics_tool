@@ -1544,6 +1544,35 @@ class NotebookKernelManager:
             },
         ]
 
+    @staticmethod
+    def _sanitize_result(result: dict[str, Any]) -> dict[str, Any]:
+        """Redacts host filesystem paths and internal frames from notebook outputs."""
+        try:
+            from core.messaging import sanitize_notebook_error, sanitize_paths
+
+            outputs = result.get("outputs")
+            if isinstance(outputs, list):
+                for out in outputs:
+                    if not isinstance(out, dict):
+                        continue
+                    otype = out.get("output_type")
+                    if otype == "error":
+                        ename, evalue, tb = sanitize_notebook_error(
+                            str(out.get("ename", "Error")),
+                            str(out.get("evalue", "")),
+                            list(out.get("traceback") or []),
+                        )
+                        out["ename"] = ename
+                        out["evalue"] = evalue
+                        out["traceback"] = tb
+                    elif otype == "stream" and out.get("name") == "stderr":
+                        out["text"] = sanitize_paths(str(out.get("text", "")))
+            if isinstance(result.get("html"), str):
+                result["html"] = sanitize_paths(result["html"])
+        except Exception:
+            pass
+        return result
+
     def execute_cell(
         self,
         user: UserContext,
@@ -1560,12 +1589,13 @@ class NotebookKernelManager:
                 if session is None:
                     session = RKernelSession()
                     self._r_sessions[key] = session
-            return session.execute(
+            res = session.execute(
                 code,
                 timeout_seconds=timeout_seconds,
                 user=user,
                 notebook_id=notebook_id,
             )
+            return self._sanitize_result(res)
 
         with self._lock:
             self._evict_expired_locked()
@@ -1575,7 +1605,7 @@ class NotebookKernelManager:
                 self._python_sessions[key] = py_session
             else:
                 py_session.user = user
-        return py_session.execute(code, notebook_id=notebook_id)
+        return self._sanitize_result(py_session.execute(code, notebook_id=notebook_id))
 
     def handle_widget_event(
         self,
@@ -1596,11 +1626,13 @@ class NotebookKernelManager:
                 "html": '<div class="nb-cb-err">Sessão do kernel não encontrada. Reexecute a célula (ou clique em Atualizar Voilà).</div>',
                 "duration_ms": 0.0,
             }
-        return py_session.handle_widget_event(
-            widget_id=widget_id,
-            values=values,
-            value=value,
-            event_type=event_type,
+        return self._sanitize_result(
+            py_session.handle_widget_event(
+                widget_id=widget_id,
+                values=values,
+                value=value,
+                event_type=event_type,
+            )
         )
 
     def complete_code(

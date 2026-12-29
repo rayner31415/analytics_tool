@@ -1,7 +1,7 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../data/services/core_django_client.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/media_channel_icons.dart';
 
@@ -374,12 +374,7 @@ class _AdminMediaChannelsTabState extends State<AdminMediaChannelsTab> {
                     if (ctx.mounted) Navigator.of(ctx).pop(true);
                   } catch (e) {
                     if (ctx.mounted) {
-                      final msg = e is DioException && e.response?.data != null
-                          ? '${e.response!.data}'
-                          : '$e';
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(content: Text('Erro ao salvar: $msg')),
-                      );
+                      AppMessaging.showError(ctx, e);
                     }
                   }
                 },
