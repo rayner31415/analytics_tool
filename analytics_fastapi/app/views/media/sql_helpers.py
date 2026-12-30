@@ -114,8 +114,8 @@ def build_where_parts(
             ed = f"{ed}-31"
         parts.append(f"SUBSTRING(CAST({period_col} AS VARCHAR), 1, 10) <= {sql_literal(ed)}")
 
-    if cat_col and category and category.strip():
-        parts.append(f"CAST({cat_col} AS VARCHAR) = {sql_literal(category.strip())}")
+    if cat_col and category is not None and category != "":
+        parts.append(f"{cat_col} = {sql_literal(category)}")
 
     if search and search.strip():
         pat = sql_literal(f"%{search.strip()}%")
@@ -126,17 +126,17 @@ def build_where_parts(
 
     if isinstance(dynamic_filters, dict):
         for raw_col, raw_val in dynamic_filters.items():
-            if raw_val is None or str(raw_val).strip() == "":
+            if raw_val is None or raw_val == "":
                 continue
             actual_col = col_lower.get(str(raw_col).strip().lower())
             if not actual_col or not is_safe_ident(actual_col):
                 continue
             if isinstance(raw_val, list):
-                lits = ", ".join(sql_literal(str(v)) for v in raw_val if str(v).strip())
+                lits = ", ".join(sql_literal(str(v)) for v in raw_val if v is not None and v != "")
                 if lits:
-                    parts.append(f"CAST({actual_col} AS VARCHAR) IN ({lits})")
+                    parts.append(f"{actual_col} IN ({lits})")
             else:
-                parts.append(f"CAST({actual_col} AS VARCHAR) = {sql_literal(str(raw_val).strip())}")
+                parts.append(f"{actual_col} = {sql_literal(str(raw_val))}")
 
     return parts
 

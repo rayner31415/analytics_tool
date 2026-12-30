@@ -26,7 +26,7 @@ def build_filters_meta(
     if cat_col and is_safe_ident(cat_col):
         try:
             rows = repository.execute_query(
-                f"SELECT DISTINCT CAST({cat_col} AS VARCHAR) AS cat FROM {table} "
+                f"SELECT DISTINCT {cat_col} AS cat FROM {table} "
                 f"WHERE {cat_col} IS NOT NULL ORDER BY cat LIMIT 100",
                 user,
             )["rows"]
@@ -58,7 +58,7 @@ def build_filters_meta(
                 continue
             try:
                 rows = repository.execute_query(
-                    f"SELECT DISTINCT CAST({actual} AS VARCHAR) AS val FROM {table} "
+                    f"SELECT DISTINCT {actual} AS val FROM {table} "
                     f"WHERE {actual} IS NOT NULL ORDER BY val LIMIT 100",
                     user,
                 )["rows"]
@@ -114,8 +114,9 @@ def get_filter_options_page(
     where_sql = "WHERE " + " AND ".join(where_parts)
 
     # Fetch limit + 1 to detect `has_more` without an extra COUNT(*)
+    # Preserve exact database values (no CAST / no strip) for NVARCHAR compatibility
     rows = repository.execute_query(
-        f"SELECT DISTINCT CAST({actual} AS VARCHAR) AS val "
+        f"SELECT DISTINCT {actual} AS val "
         f"FROM {table} {where_sql} "
         f"ORDER BY val LIMIT {safe_limit + 1} OFFSET {safe_offset}",
         user,

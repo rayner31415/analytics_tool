@@ -213,7 +213,7 @@ class _ClientMediaDashboardViewState extends State<ClientMediaDashboardView>
         if (rawDefaults is Map) {
           rawDefaults.forEach((k, v) {
             final key = k.toString().trim();
-            final val = v?.toString().trim() ?? '';
+            final val = v?.toString() ?? '';
             if (key.isNotEmpty && val.isNotEmpty) {
               _selectedDynamicFilters[key] = val;
             }

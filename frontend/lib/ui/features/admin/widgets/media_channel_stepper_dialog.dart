@@ -5,6 +5,7 @@ import '../../../../data/services/core_django_client.dart';
 import '../../../core/messaging/app_messaging.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/media_channel_icons.dart';
+import '../../dashboard/widgets/server_paginated_filter_dropdown.dart';
 
 /// Modular 5-step wizard (`Stepper`) for creating/editing a Media Channel
 /// **or** a Client ↔ MediaChannel link (reusing the exact same DuckDB tables,
@@ -221,8 +222,6 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
   final List<_KpiDraft> _kpis = [];
   final Set<String> _filterColumns = {};
   final Map<String, String> _defaultFilters = {};
-  final Map<String, List<String>> _filterValueOptions = {};
-  final Set<String> _loadingFilterValues = {};
   late final _InflationPairDraft _ytdPair;
   late final _InflationPairDraft _yoyPair;
   late final _InflationPairDraft _momPair;
@@ -280,7 +279,7 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
     if (rawDefaults is Map) {
       rawDefaults.forEach((k, v) {
         final key = k.toString().trim();
-        final val = v?.toString().trim() ?? '';
+        final val = v?.toString() ?? '';
         if (key.isNotEmpty && val.isNotEmpty) {
           _defaultFilters[key] = val;
         }
@@ -660,9 +659,8 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
         'filter_columns': _filterColumns.toList()..sort(),
         'default_filters': {
           for (final entry in _defaultFilters.entries)
-            if (_filterColumns.contains(entry.key) &&
-                entry.value.trim().isNotEmpty)
-              entry.key: entry.value.trim(),
+            if (_filterColumns.contains(entry.key) && entry.value.isNotEmpty)
+              entry.key: entry.value,
         },
         'inflation_pairs': {
           'ytd': _ytdPair.toJson(),
@@ -1188,55 +1186,9 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
     );
   }
 
-  Future<void> _loadDistinctValuesForFilter(String col) async {
-    if (_loadingFilterValues.contains(col) ||
-        _filterValueOptions.containsKey(col)) {
-      return;
-    }
-    final safeIdent = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
-    if (!safeIdent.hasMatch(col)) return;
-    String? sourceTable;
-    for (final t in _selectedTables) {
-      final cols = _columnsByTable[t] ?? const [];
-      if (cols.contains(col) && safeIdent.hasMatch(t)) {
-        sourceTable = t;
-        break;
-      }
-    }
-    if (sourceTable == null) return;
-    setState(() => _loadingFilterValues.add(col));
-    try {
-      final api = AnalyticsFastApiClient(authClient: widget.client);
-      final rows = await api.executeQuery(
-        'SELECT DISTINCT CAST($col AS VARCHAR) AS v '
-        'FROM $sourceTable '
-        'WHERE $col IS NOT NULL '
-        'ORDER BY v LIMIT 200',
-      );
-      if (!mounted) return;
-      final values = rows
-          .map((r) => r['v']?.toString() ?? '')
-          .where((v) => v.isNotEmpty)
-          .toList();
-      setState(() => _filterValueOptions[col] = values);
-    } catch (_) {
-      if (mounted) setState(() => _filterValueOptions[col] = const []);
-    } finally {
-      if (mounted) setState(() => _loadingFilterValues.remove(col));
-    }
-  }
-
   Widget _buildDefaultFiltersSection(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final sorted = _filterColumns.toList()..sort();
-    for (final col in sorted) {
-      if (!_filterValueOptions.containsKey(col) &&
-          !_loadingFilterValues.contains(col)) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _loadDistinctValuesForFilter(col);
-        });
-      }
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1265,32 +1217,32 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
   }
 
   Widget _buildDefaultFilterDropdown(String col) {
-    final loading = _loadingFilterValues.contains(col);
-    final options = _filterValueOptions[col] ?? const <String>[];
-    final current = _defaultFilters[col] ?? '';
-    final entries = <DropdownMenuEntry<String>>[
-      const DropdownMenuEntry(value: '', label: '(Nenhum)'),
-      if (current.isNotEmpty && !options.contains(current))
-        DropdownMenuEntry(value: current, label: current),
-      for (final v in options) DropdownMenuEntry(value: v, label: v),
-    ];
+    final tables = _selectedTables.toList();
+    final current = _defaultFilters[col];
+    final api = AnalyticsFastApiClient(authClient: widget.client);
 
-    return DropdownMenu<String>(
-      key: ValueKey('def-flt-$col-$current-${options.length}'),
-      initialSelection: current,
-      expandedInsets: EdgeInsets.zero,
-      enableSearch: true,
-      enableFilter: true,
-      requestFocusOnTap: true,
-      label: Text(
-        loading ? '$col (carregando valores...)' : 'Padrão para $col',
+    return ServerPaginatedFilterDropdown(
+      key: ValueKey('def-flt-$col'),
+      column: col,
+      selectedValue: current,
+      menuHeight: 300,
+      loader: ({
+        required String column,
+        required String search,
+        required int offset,
+        required int limit,
+      }) =>
+          api.getMediaFilterOptions(
+        tables: tables,
+        column: column,
+        search: search,
+        offset: offset,
+        limit: limit,
+        analyticsConfig: {
+          if (tables.isNotEmpty) 'primary_table': tables.first,
+        },
       ),
-      inputDecorationTheme: const InputDecorationTheme(
-        isDense: true,
-        border: OutlineInputBorder(),
-      ),
-      dropdownMenuEntries: entries,
-      onSelected: (v) {
+      onChanged: (v) {
         setState(() {
           if (v == null || v.isEmpty) {
             _defaultFilters.remove(col);
