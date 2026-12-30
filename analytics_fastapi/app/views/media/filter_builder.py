@@ -6,7 +6,7 @@ from typing import Any
 
 from auth import UserContext
 from data_lake.factory import repository
-from .sql_helpers import is_safe_ident
+from .sql_helpers import is_safe_ident, sql_literal
 
 
 def build_filters_meta(
@@ -71,5 +71,63 @@ def build_filters_meta(
         "available_categories": available_categories,
         "date_range": {"min_date": min_date, "max_date": max_date},
         "dynamic_filters": dynamic_filters,
+    }
+
+
+def get_filter_options_page(
+    *,
+    requested_tables: list[str],
+    column: str,
+    user: UserContext,
+    search: str | None = None,
+    offset: int = 0,
+    limit: int = 50,
+    analytics_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Returns a paginated, server-side searched page of distinct filter values."""
+    available_list = repository.list_tables(user)
+    available_map = {t["table"].lower(): t for t in available_list}
+
+    preferred = str((analytics_config or {}).get("primary_table") or "").strip().lower()
+    meta = available_map.get(preferred) if preferred else None
+    if meta is None:
+        for t in requested_tables:
+            meta = available_map.get(str(t).strip().lower())
+            if meta is not None:
+                break
+    if meta is None:
+        return {"table": None, "column": column, "options": [], "has_more": False, "offset": 0, "limit": limit}
+
+    table = meta["table"]
+    col_names = [c["name"] for c in meta.get("columns", [])]
+    col_low = {c.lower(): c for c in col_names}
+    actual = col_low.get(column.strip().lower())
+    if not actual or not is_safe_ident(actual) or not is_safe_ident(table):
+        return {"table": table, "column": column, "options": [], "has_more": False, "offset": 0, "limit": limit}
+
+    safe_limit = max(1, min(int(limit), 200))
+    safe_offset = max(0, int(offset))
+    where_parts = [f"{actual} IS NOT NULL"]
+    term = (search or "").strip()
+    if term:
+        where_parts.append(f"LOWER(CAST({actual} AS VARCHAR)) LIKE {sql_literal(f'%{term.lower()}%')}")
+    where_sql = "WHERE " + " AND ".join(where_parts)
+
+    # Fetch limit + 1 to detect `has_more` without an extra COUNT(*)
+    rows = repository.execute_query(
+        f"SELECT DISTINCT CAST({actual} AS VARCHAR) AS val "
+        f"FROM {table} {where_sql} "
+        f"ORDER BY val LIMIT {safe_limit + 1} OFFSET {safe_offset}",
+        user,
+    )["rows"]
+    has_more = len(rows) > safe_limit
+    options = [str(r["val"]) for r in rows[:safe_limit] if r.get("val") is not None]
+    return {
+        "table": table,
+        "column": actual,
+        "options": options,
+        "has_more": has_more,
+        "offset": safe_offset,
+        "limit": safe_limit,
     }
 

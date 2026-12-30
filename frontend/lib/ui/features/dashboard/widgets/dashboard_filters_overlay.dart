@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import 'server_paginated_filter_dropdown.dart';
 
 /// Compact toggle button displaying the active filter count badge.
 class DashboardFiltersToggleButton extends StatelessWidget {
@@ -54,6 +55,7 @@ class DashboardFiltersOverlay extends StatelessWidget {
     this.dynamicFilters = const [],
     this.selectedDynamicFilters = const {},
     this.onDynamicFilterChanged,
+    this.onLoadFilterOptions,
     this.isLoading = false,
   });
 
@@ -72,6 +74,7 @@ class DashboardFiltersOverlay extends StatelessWidget {
   final List<Map<String, Object?>> dynamicFilters;
   final Map<String, String> selectedDynamicFilters;
   final void Function(String column, String? value)? onDynamicFilterChanged;
+  final FilterOptionsLoader? onLoadFilterOptions;
   final bool isLoading;
 
   @override
@@ -213,39 +216,20 @@ class DashboardFiltersOverlay extends StatelessWidget {
                             ),
                             const SizedBox(height: 10),
                             for (final df in dynamicFilters) ...[
-                              DropdownMenu<String>(
-                                key: ValueKey(
-                                  'df-${df['column']}-${selectedDynamicFilters['${df['column'] ?? ''}'] ?? ''}',
-                                ),
-                                initialSelection: selectedDynamicFilters[
-                                        '${df['column'] ?? ''}'] ??
-                                    '',
-                                expandedInsets: EdgeInsets.zero,
-                                enableSearch: true,
-                                enableFilter: true,
-                                requestFocusOnTap: true,
-                                label: Text('${df['column'] ?? ''}'),
-                                hintText: 'Todos',
-                                inputDecorationTheme:
-                                    const InputDecorationTheme(
-                                  isDense: true,
-                                  border: OutlineInputBorder(),
-                                ),
-                                dropdownMenuEntries: [
-                                  const DropdownMenuEntry<String>(
-                                    value: '',
-                                    label: 'Todos',
-                                  ),
-                                  for (final opt in ((df['options'] as List?) ??
-                                      const []))
-                                    DropdownMenuEntry<String>(
-                                      value: '$opt',
-                                      label: '$opt',
-                                    ),
-                                ],
-                                onSelected: (v) => onDynamicFilterChanged?.call(
+                              ServerPaginatedFilterDropdown(
+                                key: ValueKey('df-${df['column']}'),
+                                column: '${df['column'] ?? ''}',
+                                selectedValue: selectedDynamicFilters[
+                                    '${df['column'] ?? ''}'],
+                                fallbackOptions:
+                                    ((df['options'] as List?) ?? const [])
+                                        .map((e) => e.toString())
+                                        .toList(),
+                                loader: onLoadFilterOptions,
+                                menuHeight: 300,
+                                onChanged: (v) => onDynamicFilterChanged?.call(
                                   '${df['column'] ?? ''}',
-                                  (v == null || v.isEmpty) ? null : v,
+                                  v,
                                 ),
                               ),
                               const SizedBox(height: 12),

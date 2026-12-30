@@ -111,11 +111,13 @@ class _InflationPairDraft {
     this.table = '',
   });
 
+  String title = '';
   String table;
   String dateColumn = '';
   String valueColumn = '';
 
   Map<String, Object?> toJson() => {
+        if (title.trim().isNotEmpty) 'title': title.trim(),
         'table': table,
         'date_column': dateColumn,
         'value_column': valueColumn,
@@ -134,6 +136,39 @@ class _PivotValueDraft {
   Map<String, Object?> toJson() => {
         'column': column,
         'aggregation': aggregation,
+      };
+}
+
+class _SummaryChartPairDraft {
+  _SummaryChartPairDraft({
+    required this.title,
+    this.table = '',
+    this.dateColumn = '',
+    this.metricColumn = '',
+    this.aggregation = 'SUM',
+    this.shareColumn = '',
+    this.secondaryChartType = 'share',
+    this.topN = 6,
+  });
+
+  String title;
+  String table;
+  String dateColumn;
+  String metricColumn;
+  String aggregation;
+  String shareColumn;
+  String secondaryChartType;
+  int topN;
+
+  Map<String, Object?> toJson() => {
+        'title': title.trim(),
+        'table': table,
+        'date_column': dateColumn,
+        'metric_column': metricColumn,
+        'aggregation': aggregation,
+        'share_column': shareColumn,
+        'secondary_chart_type': secondaryChartType,
+        'top_n': topN,
       };
 }
 
@@ -185,6 +220,9 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
   final Map<String, List<String>> _columnsByTable = {};
   final List<_KpiDraft> _kpis = [];
   final Set<String> _filterColumns = {};
+  final Map<String, String> _defaultFilters = {};
+  final Map<String, List<String>> _filterValueOptions = {};
+  final Set<String> _loadingFilterValues = {};
   late final _InflationPairDraft _ytdPair;
   late final _InflationPairDraft _yoyPair;
   late final _InflationPairDraft _momPair;
@@ -194,6 +232,19 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
   final List<String> _pivotRowFields = [];
   final List<String> _pivotColumnFields = [];
   final List<_PivotValueDraft> _pivotValues = [];
+
+  // Summary 2x2 chart pairs (up to 2 pairs: evolution + share over time)
+  final List<_SummaryChartPairDraft> _summaryChartPairs = [];
+
+  // Complementary charts (up to 2 per tab) for YTD / YoY / MoM
+  final Map<String, List<_SummaryChartPairDraft>> _inflationExtraCharts = {
+    'ytd': [],
+    'yoy': [],
+    'mom': [],
+  };
+
+  // Client-only Volume tab grid (up to 6 items: evolution / share / top / perspective)
+  final List<_SummaryChartPairDraft> _volumeGrid = [];
 
   // Client ↔ MediaChannel link mode fields
   int? _selectedClientId;
@@ -224,11 +275,24 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
         ((cfg['filter_columns'] as List?) ?? const []).map((e) => e.toString()),
       );
 
+    _defaultFilters.clear();
+    final rawDefaults = cfg['default_filters'];
+    if (rawDefaults is Map) {
+      rawDefaults.forEach((k, v) {
+        final key = k.toString().trim();
+        final val = v?.toString().trim() ?? '';
+        if (key.isNotEmpty && val.isNotEmpty) {
+          _defaultFilters[key] = val;
+        }
+      });
+    }
+
     final pairs = (cfg['inflation_pairs'] as Map?)?.cast<String, Object?>() ??
         const <String, Object?>{};
     void applyPair(_InflationPairDraft target, String key) {
       final p = (pairs[key] as Map?)?.cast<String, Object?>();
       target
+        ..title = '${p?['title'] ?? ''}'
         ..table = '${p?['table'] ?? firstTable}'
         ..dateColumn = '${p?['date_column'] ?? ''}'
         ..valueColumn = '${p?['value_column'] ?? ''}';
@@ -283,6 +347,110 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
       if (legacyVal.isNotEmpty) {
         _pivotValues.add(
           _PivotValueDraft(column: legacyVal, aggregation: legacyAgg),
+        );
+      }
+    }
+
+    _summaryChartPairs.clear();
+    final rawSummaryCharts = cfg['summary_charts'];
+    if (rawSummaryCharts is List) {
+      for (final item in rawSummaryCharts.whereType<Map>().take(2)) {
+        var agg = '${item['aggregation'] ?? 'SUM'}'.trim().toUpperCase();
+        if (agg == 'LAST' || agg.isEmpty) agg = 'SUM';
+        final topN = int.tryParse('${item['top_n'] ?? 6}') ?? 6;
+        final rawType =
+            '${item['secondary_chart_type'] ?? 'share'}'.trim().toLowerCase();
+        final secType = rawType == 'top' ? 'top' : 'share';
+        _summaryChartPairs.add(
+          _SummaryChartPairDraft(
+            title: '${item['title'] ?? 'Métrica ${_summaryChartPairs.length + 1}'}',
+            table: '${item['table'] ?? firstTable}',
+            dateColumn: '${item['date_column'] ?? ''}',
+            metricColumn: '${item['metric_column'] ?? ''}',
+            aggregation: agg,
+            shareColumn: '${item['share_column'] ?? ''}',
+            secondaryChartType: secType,
+            topN: topN.clamp(2, 15),
+          ),
+        );
+      }
+    }
+    while (_summaryChartPairs.length < 2) {
+      final idx = _summaryChartPairs.length + 1;
+      _summaryChartPairs.add(
+        _SummaryChartPairDraft(
+          title: 'Métrica $idx',
+          table: firstTable,
+        ),
+      );
+    }
+
+    final rawInfExtra = cfg['inflation_extra_charts'];
+    for (final mode in const ['ytd', 'yoy', 'mom']) {
+      final list = _inflationExtraCharts[mode]!;
+      list.clear();
+      if (rawInfExtra is Map && rawInfExtra[mode] is List) {
+        for (final item in (rawInfExtra[mode] as List).whereType<Map>().take(2)) {
+          var agg = '${item['aggregation'] ?? 'SUM'}'.trim().toUpperCase();
+          if (agg == 'LAST' || agg.isEmpty) agg = 'SUM';
+          final topN = int.tryParse('${item['top_n'] ?? 6}') ?? 6;
+          final rawType =
+              '${item['chart_type'] ?? item['secondary_chart_type'] ?? 'evolution'}'
+                  .trim()
+                  .toLowerCase();
+          final chartType = (rawType == 'share' || rawType == 'top')
+              ? rawType
+              : 'evolution';
+          list.add(
+            _SummaryChartPairDraft(
+              title: '${item['title'] ?? '${mode.toUpperCase()} Extra ${list.length + 1}'}',
+              table: '${item['table'] ?? firstTable}',
+              dateColumn: '${item['date_column'] ?? ''}',
+              metricColumn: '${item['metric_column'] ?? ''}',
+              aggregation: agg,
+              shareColumn: '${item['share_column'] ?? ''}',
+              secondaryChartType: chartType,
+              topN: topN.clamp(2, 15),
+            ),
+          );
+        }
+      }
+      while (list.length < 2) {
+        list.add(
+          _SummaryChartPairDraft(
+            title: '${mode.toUpperCase()} Extra ${list.length + 1}',
+            table: firstTable,
+            secondaryChartType: list.isEmpty ? 'evolution' : 'top',
+          ),
+        );
+      }
+    }
+
+    _volumeGrid.clear();
+    final rawVol = cfg['volume_grid'];
+    if (rawVol is List) {
+      for (final item in rawVol.whereType<Map>().take(6)) {
+        var agg = '${item['aggregation'] ?? 'SUM'}'.trim().toUpperCase();
+        if (agg == 'LAST' || agg.isEmpty) agg = 'SUM';
+        final topN = int.tryParse('${item['top_n'] ?? 6}') ?? 6;
+        final rawType = '${item['type'] ?? item['chart_type'] ?? 'evolution'}'
+            .trim()
+            .toLowerCase();
+        final volType = const ['evolution', 'share', 'top', 'perspective']
+                .contains(rawType)
+            ? rawType
+            : 'evolution';
+        _volumeGrid.add(
+          _SummaryChartPairDraft(
+            title: '${item['title'] ?? 'Volume ${_volumeGrid.length + 1}'}',
+            table: '${item['table'] ?? firstTable}',
+            dateColumn: '${item['date_column'] ?? ''}',
+            metricColumn: '${item['metric_column'] ?? ''}',
+            aggregation: agg,
+            shareColumn: '${item['share_column'] ?? ''}',
+            secondaryChartType: volType,
+            topN: topN.clamp(2, 15),
+          ),
         );
       }
     }
@@ -490,6 +658,12 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
         'primary_table': _selectedTables.first,
         'kpis': _kpis.map((k) => k.toJson()).toList(),
         'filter_columns': _filterColumns.toList()..sort(),
+        'default_filters': {
+          for (final entry in _defaultFilters.entries)
+            if (_filterColumns.contains(entry.key) &&
+                entry.value.trim().isNotEmpty)
+              entry.key: entry.value.trim(),
+        },
         'inflation_pairs': {
           'ytd': _ytdPair.toJson(),
           'yoy': _yoyPair.toJson(),
@@ -508,6 +682,33 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
           'aggregation':
               _pivotValues.isNotEmpty ? _pivotValues.first.aggregation : 'SUM',
         },
+        'summary_charts': _summaryChartPairs
+            .where((p) => p.metricColumn.trim().isNotEmpty)
+            .map((p) => p.toJson())
+            .toList(),
+        'inflation_extra_charts': {
+          for (final mode in const ['ytd', 'yoy', 'mom'])
+            mode: (_inflationExtraCharts[mode] ?? const [])
+                .where((p) => p.metricColumn.trim().isNotEmpty)
+                .map((p) => {
+                      ...p.toJson(),
+                      'chart_type': p.secondaryChartType,
+                    })
+                .toList(),
+        },
+        if (_isLink)
+          'volume_grid': _volumeGrid
+              .where(
+                (p) =>
+                    p.secondaryChartType == 'perspective' ||
+                    p.metricColumn.trim().isNotEmpty,
+              )
+              .map((p) => {
+                    ...p.toJson(),
+                    'type': p.secondaryChartType,
+                    'chart_type': p.secondaryChartType,
+                  })
+              .toList(),
       };
 
   Future<void> _save() async {
@@ -974,14 +1175,130 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
                         _filterColumns.add(col);
                       } else {
                         _filterColumns.remove(col);
+                        _defaultFilters.remove(col);
                       }
                     });
                   },
                 ),
             ],
           ),
+          if (_filterColumns.isNotEmpty) _buildDefaultFiltersSection(context),
         ],
       ],
+    );
+  }
+
+  Future<void> _loadDistinctValuesForFilter(String col) async {
+    if (_loadingFilterValues.contains(col) ||
+        _filterValueOptions.containsKey(col)) {
+      return;
+    }
+    final safeIdent = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+    if (!safeIdent.hasMatch(col)) return;
+    String? sourceTable;
+    for (final t in _selectedTables) {
+      final cols = _columnsByTable[t] ?? const [];
+      if (cols.contains(col) && safeIdent.hasMatch(t)) {
+        sourceTable = t;
+        break;
+      }
+    }
+    if (sourceTable == null) return;
+    setState(() => _loadingFilterValues.add(col));
+    try {
+      final api = AnalyticsFastApiClient(authClient: widget.client);
+      final rows = await api.executeQuery(
+        'SELECT DISTINCT CAST($col AS VARCHAR) AS v '
+        'FROM $sourceTable '
+        'WHERE $col IS NOT NULL '
+        'ORDER BY v LIMIT 200',
+      );
+      if (!mounted) return;
+      final values = rows
+          .map((r) => r['v']?.toString() ?? '')
+          .where((v) => v.isNotEmpty)
+          .toList();
+      setState(() => _filterValueOptions[col] = values);
+    } catch (_) {
+      if (mounted) setState(() => _filterValueOptions[col] = const []);
+    } finally {
+      if (mounted) setState(() => _loadingFilterValues.remove(col));
+    }
+  }
+
+  Widget _buildDefaultFiltersSection(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final sorted = _filterColumns.toList()..sort();
+    for (final col in sorted) {
+      if (!_filterValueOptions.containsKey(col) &&
+          !_loadingFilterValues.contains(col)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _loadDistinctValuesForFilter(col);
+        });
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Text(
+          'Valores padrão dos filtros (opcional)',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Esses valores serão pré-selecionados automaticamente ao abrir o dashboard.',
+          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        for (final col in sorted) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _buildDefaultFilterDropdown(col),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDefaultFilterDropdown(String col) {
+    final loading = _loadingFilterValues.contains(col);
+    final options = _filterValueOptions[col] ?? const <String>[];
+    final current = _defaultFilters[col] ?? '';
+    final entries = <DropdownMenuEntry<String>>[
+      const DropdownMenuEntry(value: '', label: '(Nenhum)'),
+      if (current.isNotEmpty && !options.contains(current))
+        DropdownMenuEntry(value: current, label: current),
+      for (final v in options) DropdownMenuEntry(value: v, label: v),
+    ];
+
+    return DropdownMenu<String>(
+      key: ValueKey('def-flt-$col-$current-${options.length}'),
+      initialSelection: current,
+      expandedInsets: EdgeInsets.zero,
+      enableSearch: true,
+      enableFilter: true,
+      requestFocusOnTap: true,
+      label: Text(
+        loading ? '$col (carregando valores...)' : 'Padrão para $col',
+      ),
+      inputDecorationTheme: const InputDecorationTheme(
+        isDense: true,
+        border: OutlineInputBorder(),
+      ),
+      dropdownMenuEntries: entries,
+      onSelected: (v) {
+        setState(() {
+          if (v == null || v.isEmpty) {
+            _defaultFilters.remove(col);
+          } else {
+            _defaultFilters[col] = v;
+          }
+        });
+      },
     );
   }
 
@@ -1155,6 +1472,17 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
               ),
             ),
             const SizedBox(height: 8),
+            TextFormField(
+              key: ValueKey('inf-title-$title-${pair.title}'),
+              initialValue: pair.title,
+              decoration: const InputDecoration(
+                isDense: true,
+                labelText: 'Título do gráfico (opcional)',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (v) => pair.title = v,
+            ),
+            const SizedBox(height: 8),
             if (tables.isNotEmpty)
               DropdownMenu<String>(
                 key: ValueKey('inf-tbl-$title-$safeTbl'),
@@ -1241,6 +1569,259 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
     );
   }
 
+  Widget _buildInflationExtraExpansion(
+    String mode,
+    String label,
+    List<String> tables,
+  ) {
+    final extras = _inflationExtraCharts[mode] ?? const [];
+    final pivotAggs = _aggOptions.where((a) => a.value != 'LAST').toList();
+
+    return ExpansionTile(
+      tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+      childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      title: Text(
+        'Gráficos complementares — $label (2)',
+        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+      ),
+      children: [
+        for (var i = 0; i < extras.length; i++) ...[
+          _buildSingleExtraInflationCard(mode, i, extras[i], tables, pivotAggs),
+          if (i == 0) const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSingleExtraInflationCard(
+    String mode,
+    int idx,
+    _SummaryChartPairDraft item,
+    List<String> tables,
+    List<({String value, String label})> aggs,
+  ) {
+    final safeTbl = tables.contains(item.table)
+        ? item.table
+        : (tables.isNotEmpty ? tables.first : '');
+    final cols = _columnsByTable[safeTbl] ?? const <String>[];
+    final needsGroupCol =
+        item.secondaryChartType == 'share' || item.secondaryChartType == 'top';
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    initialValue: item.title,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Título',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (v) => item.title = v,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('inf-ext-type-$mode-$idx-${item.secondaryChartType}'),
+                    initialSelection: item.secondaryChartType,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: false,
+                    enableFilter: false,
+                    requestFocusOnTap: true,
+                    label: const Text('Tipo'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: const [
+                      DropdownMenuEntry(value: 'evolution', label: 'Evolução da métrica'),
+                      DropdownMenuEntry(value: 'share', label: 'Share (%)'),
+                      DropdownMenuEntry(value: 'top', label: 'Top N itens'),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => item.secondaryChartType = v ?? 'evolution'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (tables.isNotEmpty)
+                  Expanded(
+                    child: DropdownMenu<String>(
+                      key: ValueKey('inf-ext-tbl-$mode-$idx-$safeTbl'),
+                      initialSelection: safeTbl,
+                      expandedInsets: EdgeInsets.zero,
+                      enableSearch: true,
+                      enableFilter: true,
+                      requestFocusOnTap: true,
+                      label: const Text('Tabela'),
+                      inputDecorationTheme: const InputDecorationTheme(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      dropdownMenuEntries: [
+                        for (final t in tables)
+                          DropdownMenuEntry(value: t, label: t),
+                      ],
+                      onSelected: (v) {
+                        if (v == null) return;
+                        setState(() {
+                          item.table = v;
+                          item.dateColumn = '';
+                          item.metricColumn = '';
+                          item.shareColumn = '';
+                        });
+                      },
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('inf-ext-date-$mode-$idx-$safeTbl-${item.dateColumn}'),
+                    initialSelection:
+                        cols.contains(item.dateColumn) ? item.dateColumn : null,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: true,
+                    enableFilter: true,
+                    requestFocusOnTap: true,
+                    label: const Text('Data'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: [
+                      for (final c in cols)
+                        DropdownMenuEntry(value: c, label: c),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => item.dateColumn = v ?? ''),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('inf-ext-met-$mode-$idx-$safeTbl-${item.metricColumn}'),
+                    initialSelection: cols.contains(item.metricColumn)
+                        ? item.metricColumn
+                        : null,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: true,
+                    enableFilter: true,
+                    requestFocusOnTap: true,
+                    label: const Text('Métrica'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: [
+                      for (final c in cols)
+                        DropdownMenuEntry(value: c, label: c),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => item.metricColumn = v ?? ''),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('inf-ext-agg-$mode-$idx-${item.aggregation}'),
+                    initialSelection: item.aggregation,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: false,
+                    enableFilter: false,
+                    requestFocusOnTap: true,
+                    label: const Text('Agregação'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: [
+                      for (final a in aggs)
+                        DropdownMenuEntry(value: a.value, label: a.label),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => item.aggregation = v ?? 'SUM'),
+                  ),
+                ),
+              ],
+            ),
+            if (needsGroupCol) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: DropdownMenu<String>(
+                      key: ValueKey('inf-ext-grp-$mode-$idx-$safeTbl-${item.shareColumn}'),
+                      initialSelection: cols.contains(item.shareColumn)
+                          ? item.shareColumn
+                          : null,
+                      expandedInsets: EdgeInsets.zero,
+                      enableSearch: true,
+                      enableFilter: true,
+                      requestFocusOnTap: true,
+                      label: const Text('Coluna de Agrupamento'),
+                      inputDecorationTheme: const InputDecorationTheme(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      dropdownMenuEntries: [
+                        for (final c in cols)
+                          DropdownMenuEntry(value: c, label: c),
+                      ],
+                      onSelected: (v) =>
+                          setState(() => item.shareColumn = v ?? ''),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 1,
+                    child: DropdownMenu<int>(
+                      key: ValueKey('inf-ext-topn-$mode-$idx-${item.topN}'),
+                      initialSelection: item.topN,
+                      expandedInsets: EdgeInsets.zero,
+                      enableSearch: false,
+                      enableFilter: false,
+                      requestFocusOnTap: true,
+                      label: const Text('Top N'),
+                      inputDecorationTheme: const InputDecorationTheme(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      dropdownMenuEntries: const [
+                        DropdownMenuEntry(value: 5, label: 'Top 5'),
+                        DropdownMenuEntry(value: 6, label: 'Top 6'),
+                        DropdownMenuEntry(value: 8, label: 'Top 8'),
+                        DropdownMenuEntry(value: 10, label: 'Top 10'),
+                        DropdownMenuEntry(value: 12, label: 'Top 12'),
+                        DropdownMenuEntry(value: 15, label: 'Top 15'),
+                      ],
+                      onSelected: (v) => setState(() => item.topN = v ?? 6),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildStepInflation() {
     final tables = _selectedTables.toList();
     return Column(
@@ -1252,18 +1833,23 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
           _ytdPair,
           tables,
         ),
+        _buildInflationExtraExpansion('ytd', 'YTD', tables),
+        const SizedBox(height: 8),
         _buildInflationPairCard(
           'Inflação YoY (Year-over-Year)',
           'Par de colunas usado na comparação com o mesmo período do ano anterior.',
           _yoyPair,
           tables,
         ),
+        _buildInflationExtraExpansion('yoy', 'YoY', tables),
+        const SizedBox(height: 8),
         _buildInflationPairCard(
           'Inflação MoM (Month-over-Month)',
           'Par de colunas usado na variação mês contra mês.',
           _momPair,
           tables,
         ),
+        _buildInflationExtraExpansion('mom', 'MoM', tables),
       ],
     );
   }
@@ -1404,6 +1990,531 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildStepSummaryCharts() {
+    final tables = _selectedTables.toList();
+    final pivotAggs = _aggOptions.where((a) => a.value != 'LAST').toList();
+    final cs = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Configure até 2 pares de gráficos para a aba Sumário (grade 2×2): cada par exibe a evolução temporal da métrica e o share (%) pelos itens da coluna escolhida.',
+          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
+        for (var i = 0; i < _summaryChartPairs.length; i++) ...[
+          _buildSummaryPairCard(i, tables, pivotAggs),
+          if (i == 0) const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSummaryPairCard(
+    int idx,
+    List<String> tables,
+    List<({String value, String label})> aggs,
+  ) {
+    final pair = _summaryChartPairs[idx];
+    final safeTbl = tables.contains(pair.table)
+        ? pair.table
+        : (tables.isNotEmpty ? tables.first : '');
+    final cols = _columnsByTable[safeTbl] ?? const <String>[];
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Par ${idx + 1} (Evolução + Share %)',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              initialValue: pair.title,
+              decoration: const InputDecoration(
+                isDense: true,
+                labelText: 'Título do par',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (v) => pair.title = v,
+            ),
+            const SizedBox(height: 8),
+            if (tables.isNotEmpty)
+              DropdownMenu<String>(
+                key: ValueKey('sum-tbl-$idx-$safeTbl'),
+                initialSelection: safeTbl,
+                expandedInsets: EdgeInsets.zero,
+                enableSearch: true,
+                enableFilter: true,
+                requestFocusOnTap: true,
+                label: const Text('Tabela'),
+                inputDecorationTheme: const InputDecorationTheme(
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                dropdownMenuEntries: [
+                  for (final t in tables) DropdownMenuEntry(value: t, label: t),
+                ],
+                onSelected: (v) {
+                  if (v == null) return;
+                  setState(() {
+                    pair.table = v;
+                    pair.dateColumn = '';
+                    pair.metricColumn = '';
+                    pair.shareColumn = '';
+                  });
+                },
+              ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('sum-date-$idx-$safeTbl-${pair.dateColumn}'),
+                    initialSelection: cols.contains(pair.dateColumn)
+                        ? pair.dateColumn
+                        : null,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: true,
+                    enableFilter: true,
+                    requestFocusOnTap: true,
+                    label: const Text('Coluna de Data'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: [
+                      for (final c in cols)
+                        DropdownMenuEntry(value: c, label: c),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => pair.dateColumn = v ?? ''),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('sum-met-$idx-$safeTbl-${pair.metricColumn}'),
+                    initialSelection: cols.contains(pair.metricColumn)
+                        ? pair.metricColumn
+                        : null,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: true,
+                    enableFilter: true,
+                    requestFocusOnTap: true,
+                    label: const Text('Métrica'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: [
+                      for (final c in cols)
+                        DropdownMenuEntry(value: c, label: c),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => pair.metricColumn = v ?? ''),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('sum-agg-$idx-${pair.aggregation}'),
+                    initialSelection: pair.aggregation,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: true,
+                    enableFilter: true,
+                    requestFocusOnTap: true,
+                    label: const Text('Agregação'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: [
+                      for (final a in aggs)
+                        DropdownMenuEntry(value: a.value, label: a.label),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => pair.aggregation = v ?? 'SUM'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('sum-shr-$idx-$safeTbl-${pair.shareColumn}'),
+                    initialSelection: cols.contains(pair.shareColumn)
+                        ? pair.shareColumn
+                        : null,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: true,
+                    enableFilter: true,
+                    requestFocusOnTap: true,
+                    label: const Text('Coluna de Agrupamento'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: [
+                      for (final c in cols)
+                        DropdownMenuEntry(value: c, label: c),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => pair.shareColumn = v ?? ''),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: DropdownMenu<String>(
+                    key: ValueKey('sum-type-$idx-${pair.secondaryChartType}'),
+                    initialSelection: pair.secondaryChartType,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: false,
+                    enableFilter: false,
+                    requestFocusOnTap: true,
+                    label: const Text('Tipo do 2º gráfico'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: const [
+                      DropdownMenuEntry(
+                        value: 'share',
+                        label: 'Share ao longo do tempo (%)',
+                      ),
+                      DropdownMenuEntry(
+                        value: 'top',
+                        label: 'Top itens pela métrica',
+                      ),
+                    ],
+                    onSelected: (v) => setState(
+                      () => pair.secondaryChartType = v ?? 'share',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 1,
+                  child: DropdownMenu<int>(
+                    key: ValueKey('sum-topn-$idx-${pair.topN}'),
+                    initialSelection: pair.topN,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: false,
+                    enableFilter: false,
+                    requestFocusOnTap: true,
+                    label: const Text('Top N'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: const [
+                      DropdownMenuEntry(value: 5, label: 'Top 5'),
+                      DropdownMenuEntry(value: 6, label: 'Top 6'),
+                      DropdownMenuEntry(value: 8, label: 'Top 8'),
+                      DropdownMenuEntry(value: 10, label: 'Top 10'),
+                      DropdownMenuEntry(value: 12, label: 'Top 12'),
+                      DropdownMenuEntry(value: 15, label: 'Top 15'),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => pair.topN = v ?? 6),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStepVolumeGrid() {
+    final tables = _selectedTables.toList();
+    final pivotAggs = _aggOptions.where((a) => a.value != 'LAST').toList();
+    final cs = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Configure até 6 itens para a aba Volume (exclusiva do cliente): evolução, share, top ou Perspective Viewer.',
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonalIcon(
+              onPressed: _volumeGrid.length >= 6
+                  ? null
+                  : () {
+                      setState(() {
+                        _volumeGrid.add(
+                          _SummaryChartPairDraft(
+                            title: 'Volume ${_volumeGrid.length + 1}',
+                            table: tables.isNotEmpty ? tables.first : '',
+                            secondaryChartType: 'evolution',
+                          ),
+                        );
+                      });
+                    },
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: Text('Adicionar (${_volumeGrid.length}/6)'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_volumeGrid.isEmpty)
+          Text(
+            'Nenhum item adicionado.',
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          )
+        else
+          for (var i = 0; i < _volumeGrid.length; i++) ...[
+            _buildVolumeGridCard(i, _volumeGrid[i], tables, pivotAggs),
+            if (i < _volumeGrid.length - 1) const SizedBox(height: 8),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildVolumeGridCard(
+    int idx,
+    _SummaryChartPairDraft item,
+    List<String> tables,
+    List<({String value, String label})> aggs,
+  ) {
+    final safeTbl = tables.contains(item.table)
+        ? item.table
+        : (tables.isNotEmpty ? tables.first : '');
+    final cols = _columnsByTable[safeTbl] ?? const <String>[];
+    final isPerspective = item.secondaryChartType == 'perspective';
+    final needsGroup =
+        item.secondaryChartType == 'share' || item.secondaryChartType == 'top';
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Slot ${idx + 1}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Remover slot',
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 16,
+                  onPressed: () => setState(() => _volumeGrid.removeAt(idx)),
+                  icon: const Icon(Icons.delete_outline_rounded),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    key: ValueKey('vol-title-$idx-${item.title}'),
+                    initialValue: item.title,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Título',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (v) => item.title = v,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('vol-type-$idx-${item.secondaryChartType}'),
+                    initialSelection: item.secondaryChartType,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: false,
+                    enableFilter: false,
+                    requestFocusOnTap: true,
+                    label: const Text('Tipo'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: const [
+                      DropdownMenuEntry(
+                        value: 'evolution',
+                        label: 'Evolução da métrica',
+                      ),
+                      DropdownMenuEntry(value: 'share', label: 'Share (%)'),
+                      DropdownMenuEntry(value: 'top', label: 'Top N itens'),
+                      DropdownMenuEntry(
+                        value: 'perspective',
+                        label: 'Perspective Viewer',
+                      ),
+                    ],
+                    onSelected: (v) => setState(
+                      () => item.secondaryChartType = v ?? 'evolution',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (tables.isNotEmpty)
+              DropdownMenu<String>(
+                key: ValueKey('vol-tbl-$idx-$safeTbl'),
+                initialSelection: safeTbl,
+                expandedInsets: EdgeInsets.zero,
+                enableSearch: true,
+                enableFilter: true,
+                requestFocusOnTap: true,
+                label: const Text('Tabela'),
+                inputDecorationTheme: const InputDecorationTheme(
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                dropdownMenuEntries: [
+                  for (final t in tables) DropdownMenuEntry(value: t, label: t),
+                ],
+                onSelected: (v) {
+                  if (v == null) return;
+                  setState(() {
+                    item.table = v;
+                    item.dateColumn = '';
+                    item.metricColumn = '';
+                    item.shareColumn = '';
+                  });
+                },
+              ),
+            if (!isPerspective) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownMenu<String>(
+                      key: ValueKey('vol-date-$idx-$safeTbl-${item.dateColumn}'),
+                      initialSelection:
+                          cols.contains(item.dateColumn) ? item.dateColumn : null,
+                      expandedInsets: EdgeInsets.zero,
+                      enableSearch: true,
+                      enableFilter: true,
+                      requestFocusOnTap: true,
+                      label: const Text('Data'),
+                      inputDecorationTheme: const InputDecorationTheme(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      dropdownMenuEntries: [
+                        for (final c in cols)
+                          DropdownMenuEntry(value: c, label: c),
+                      ],
+                      onSelected: (v) =>
+                          setState(() => item.dateColumn = v ?? ''),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownMenu<String>(
+                      key: ValueKey('vol-met-$idx-$safeTbl-${item.metricColumn}'),
+                      initialSelection: cols.contains(item.metricColumn)
+                          ? item.metricColumn
+                          : null,
+                      expandedInsets: EdgeInsets.zero,
+                      enableSearch: true,
+                      enableFilter: true,
+                      requestFocusOnTap: true,
+                      label: const Text('Métrica'),
+                      inputDecorationTheme: const InputDecorationTheme(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      dropdownMenuEntries: [
+                        for (final c in cols)
+                          DropdownMenuEntry(value: c, label: c),
+                      ],
+                      onSelected: (v) =>
+                          setState(() => item.metricColumn = v ?? ''),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownMenu<String>(
+                      key: ValueKey('vol-agg-$idx-${item.aggregation}'),
+                      initialSelection: item.aggregation,
+                      expandedInsets: EdgeInsets.zero,
+                      enableSearch: false,
+                      enableFilter: false,
+                      requestFocusOnTap: true,
+                      label: const Text('Agregação'),
+                      inputDecorationTheme: const InputDecorationTheme(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      dropdownMenuEntries: [
+                        for (final a in aggs)
+                          DropdownMenuEntry(value: a.value, label: a.label),
+                      ],
+                      onSelected: (v) =>
+                          setState(() => item.aggregation = v ?? 'SUM'),
+                    ),
+                  ),
+                  if (needsGroup) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownMenu<String>(
+                        key: ValueKey('vol-grp-$idx-$safeTbl-${item.shareColumn}'),
+                        initialSelection: cols.contains(item.shareColumn)
+                            ? item.shareColumn
+                            : null,
+                        expandedInsets: EdgeInsets.zero,
+                        enableSearch: true,
+                        enableFilter: true,
+                        requestFocusOnTap: true,
+                        label: const Text('Agrupamento'),
+                        inputDecorationTheme: const InputDecorationTheme(
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                        dropdownMenuEntries: [
+                          for (final c in cols)
+                            DropdownMenuEntry(value: c, label: c),
+                        ],
+                        onSelected: (v) =>
+                            setState(() => item.shareColumn = v ?? ''),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -1645,8 +2756,21 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
         content: _buildStepInflation(),
       ),
       Step(
-        title: const Text('Pivot Flat (Explorador)'),
+        title: const Text('Gráficos do Sumário (2×2)'),
         isActive: _step >= 4,
+        state: _step > 4 ? StepState.complete : StepState.indexed,
+        content: _buildStepSummaryCharts(),
+      ),
+      if (_isLink)
+        Step(
+          title: const Text('Aba Volume (até 6 itens)'),
+          isActive: _step >= 5,
+          state: _step > 5 ? StepState.complete : StepState.indexed,
+          content: _buildStepVolumeGrid(),
+        ),
+      Step(
+        title: const Text('Pivot Flat (Explorador)'),
+        isActive: _step >= (_isLink ? 6 : 5),
         content: _buildStepPivot(),
       ),
     ];

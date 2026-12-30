@@ -6,14 +6,15 @@ import '../../../../domain/models/dashboard_metrics.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/messaging/app_messaging.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../core/widgets/echarts_view.dart';
 import '../../../core/widgets/kpi_card.dart';
 import '../../../core/widgets/kpi_number_formatter.dart';
 import '../../../core/widgets/media_channel_icons.dart';
 import '../../../core/widgets/skeleton_loader.dart';
 import '../widgets/dashboard_filters_overlay.dart';
 import '../widgets/inflation_area_chart_option.dart';
+import '../widgets/inflation_tab_layout.dart';
 import '../widgets/media_flat_pivot_view.dart';
+import '../widgets/summary_chart_pairs_grid.dart';
 
 /// Main **Inflação de Mídia** dashboard.
 ///
@@ -58,7 +59,7 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 6, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _apiClient = AnalyticsFastApiClient(authClient: widget.authClient);
     if (widget.authClient.isAuthenticated) {
       _loadChannels();
@@ -120,7 +121,7 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
         _selectedChannel = next;
       });
       if (next != null) {
-        await _loadChannelData(next);
+        await _loadChannelData(next, applyDefaults: true);
       }
     } catch (e) {
       if (!mounted) return;
@@ -130,21 +131,37 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
     }
   }
 
-  Future<void> _loadChannelData(Map<String, Object?> channel) async {
+  Future<void> _loadChannelData(
+    Map<String, Object?> channel, {
+    bool applyDefaults = false,
+  }) async {
     final code = (channel['code'] as String?) ?? 'default';
     final tables = ((channel['source_tables'] as List?) ?? const [])
         .map((e) => e.toString())
         .where((e) => e.isNotEmpty)
         .toList();
+    final analyticsConfig = (channel['analytics_config'] as Map?)
+        ?.cast<String, Object?>();
 
     setState(() {
       _selectedChannel = channel;
       _loadingSummary = true;
       _error = null;
+      if (applyDefaults) {
+        _selectedDynamicFilters.clear();
+        final rawDefaults = analyticsConfig?['default_filters'];
+        if (rawDefaults is Map) {
+          rawDefaults.forEach((k, v) {
+            final key = k.toString().trim();
+            final val = v?.toString().trim() ?? '';
+            if (key.isNotEmpty && val.isNotEmpty) {
+              _selectedDynamicFilters[key] = val;
+            }
+          });
+        }
+      }
     });
 
-    final analyticsConfig = (_selectedChannel?['analytics_config'] as Map?)
-        ?.cast<String, Object?>();
     try {
       final data = await _apiClient.getMediaChannelSummary(
         channelCode: code,
@@ -281,79 +298,13 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
     return (labels: labels, avgPrice: avgPrice, revenue: revenue, qty: qty);
   }
 
-  Map<String, Object?> _buildEvolutionOption(ThemeData theme, Color accent) {
-    final evo = _extractEvolution();
-    final r = (accent.r * 255).round();
-    final g = (accent.g * 255).round();
-    final b = (accent.b * 255).round();
-    final sec = theme.colorScheme.secondary;
-    final sr = (sec.r * 255).round();
-    final sg = (sec.g * 255).round();
-    final sb = (sec.b * 255).round();
-
-    return {
-      'tooltip': {'trigger': 'axis'},
-      'legend': {'data': ['Receita / Investimento', 'Volume']},
-      'dataZoom': [{'type': 'inside'}],
-      'grid': {'left': 56, 'right': 48, 'top': 36, 'bottom': 32},
-      'xAxis': {'type': 'category', 'data': evo.labels},
-      'yAxis': [
-        {'type': 'value', 'name': 'R\$'},
-        {'type': 'value', 'name': 'Qtd.'},
-      ],
-      'series': [
-        {
-          'name': 'Receita / Investimento',
-          'type': 'line',
-          'smooth': true,
-          'data': evo.revenue,
-          'lineStyle': {'color': 'rgb($r,$g,$b)', 'width': 2.5},
-          'itemStyle': {'color': 'rgb($r,$g,$b)'},
-          'areaStyle': {'color': 'rgba($r,$g,$b,0.16)'},
-        },
-        {
-          'name': 'Volume',
-          'type': 'bar',
-          'yAxisIndex': 1,
-          'data': evo.qty,
-          'itemStyle': {'color': 'rgba($sr,$sg,$sb,0.55)'},
-        },
-      ],
-    };
-  }
-
-  Map<String, Object?> _buildCategoriesOption(Color accent) {
-    final cats = ((_summary?['categories'] as List?) ?? const [])
-        .whereType<Map>()
-        .map((m) => m.cast<String, Object?>())
-        .toList();
-    final names = cats.map((c) => '${c['name']}').toList().reversed.toList();
-    final values = cats
-        .map((c) => (c['revenue'] as num?)?.toDouble() ?? 0.0)
-        .toList()
-        .reversed
-        .toList();
-    final r = (accent.r * 255).round();
-    final g = (accent.g * 255).round();
-    final b = (accent.b * 255).round();
-
-    return {
-      'tooltip': {'trigger': 'axis', 'axisPointer': {'type': 'shadow'}},
-      'grid': {'left': 124, 'right': 24, 'top': 16, 'bottom': 28},
-      'xAxis': {'type': 'value'},
-      'yAxis': {'type': 'category', 'data': names},
-      'series': [
-        {
-          'name': 'Receita',
-          'type': 'bar',
-          'data': values,
-          'itemStyle': {
-            'color': 'rgb($r,$g,$b)',
-            'borderRadius': [0, 4, 4, 0],
-          },
-        },
-      ],
-    };
+  String? _inflationMainTitle(String modeKey) {
+    final cfg = (_selectedChannel?['analytics_config'] as Map?)
+        ?.cast<String, Object?>();
+    final pair = ((cfg?['inflation_pairs'] as Map?)?[modeKey] as Map?)
+        ?.cast<String, Object?>();
+    final raw = '${pair?['title'] ?? ''}'.trim();
+    return raw.isNotEmpty ? raw : null;
   }
 
   Map<String, Object?> _buildChannelMetricOption(
@@ -460,6 +411,11 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
 
   Widget _buildSummaryTab(ThemeData theme, Color accent, String channelName) {
     final kpis = _buildKpis();
+    final summaryCharts = ((_summary?['summary_charts'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((m) => m.cast<String, Object?>())
+        .toList();
+    final channelCode = (_selectedChannel?['code'] as String?) ?? channelName;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -478,66 +434,11 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
               );
             },
           ),
-          const SizedBox(height: AppTokens.space12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final stacked = constraints.maxWidth < 900;
-              final evoCard = SizedBox(
-                height: 290,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Evolução Mensal — $channelName',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: EChartsView(
-                        key: ValueKey('media-evo-${_selectedChannel?['code']}'),
-                        option: _buildEvolutionOption(theme, accent),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-              final catCard = SizedBox(
-                height: 290,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Top Categorias — $channelName',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: EChartsView(
-                        key: ValueKey('media-cat-${_selectedChannel?['code']}'),
-                        option: _buildCategoriesOption(accent),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-              if (stacked) {
-                return Column(
-                  children: [evoCard, const SizedBox(height: 12), catCard],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 3, child: evoCard),
-                  const SizedBox(width: 16),
-                  Expanded(flex: 2, child: catCard),
-                ],
-              );
-            },
+          const SizedBox(height: AppTokens.space16),
+          SummaryChartPairsGrid(
+            pairs: summaryCharts,
+            channelKey: channelCode,
+            accentColor: accent,
           ),
         ],
       ),
@@ -625,7 +526,8 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
                     ),
                     label: Text('${ch['name']}'),
                     selected: _selectedChannel?['code'] == ch['code'],
-                    onSelected: (_) => _loadChannelData(ch),
+                    onSelected: (_) =>
+                        _loadChannelData(ch, applyDefaults: true),
                   ),
                 for (final t in tablesStatus)
                   Chip(
@@ -668,7 +570,6 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
                         const Tab(text: 'Inflação YTD'),
                         const Tab(text: 'Inflação YoY'),
                         const Tab(text: 'Inflação MoM'),
-                        const Tab(text: 'Volume'),
                         const Tab(text: 'Explorador (Pivot Flat)'),
                       ],
                     ),
@@ -680,37 +581,56 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
                               controller: _tabController,
                               children: [
                                 _buildSummaryTab(theme, accent, channelName),
-                                EChartsView(
-                                  key: ValueKey('tab-ytd-$channelCode'),
-                                  option: _buildChannelMetricOption(
+                                InflationTabLayout(
+                                  modeKey: 'ytd',
+                                  channelKey: channelCode,
+                                  mainTitle: _inflationMainTitle('ytd'),
+                                  inflationOption: _buildChannelMetricOption(
                                     accent,
                                     0,
                                     channelName,
                                   ),
+                                  extraCharts: (((_summary?['inflation_extra_charts']
+                                              as Map?)?['ytd'] as List?) ??
+                                          const [])
+                                      .whereType<Map>()
+                                      .map((m) => m.cast<String, Object?>())
+                                      .toList(),
+                                  accentColor: accent,
                                 ),
-                                EChartsView(
-                                  key: ValueKey('tab-yoy-$channelCode'),
-                                  option: _buildChannelMetricOption(
+                                InflationTabLayout(
+                                  modeKey: 'yoy',
+                                  channelKey: channelCode,
+                                  mainTitle: _inflationMainTitle('yoy'),
+                                  inflationOption: _buildChannelMetricOption(
                                     accent,
                                     1,
                                     channelName,
                                   ),
+                                  extraCharts: (((_summary?['inflation_extra_charts']
+                                              as Map?)?['yoy'] as List?) ??
+                                          const [])
+                                      .whereType<Map>()
+                                      .map((m) => m.cast<String, Object?>())
+                                      .toList(),
+                                  accentColor: accent,
                                 ),
-                                EChartsView(
-                                  key: ValueKey('tab-mom-$channelCode'),
-                                  option: _buildChannelMetricOption(
+                                InflationTabLayout(
+                                  modeKey: 'mom',
+                                  channelKey: channelCode,
+                                  mainTitle: _inflationMainTitle('mom'),
+                                  inflationOption: _buildChannelMetricOption(
                                     accent,
                                     2,
                                     channelName,
                                   ),
-                                ),
-                                EChartsView(
-                                  key: ValueKey('tab-vol-$channelCode'),
-                                  option: _buildChannelMetricOption(
-                                    accent,
-                                    3,
-                                    channelName,
-                                  ),
+                                  extraCharts: (((_summary?['inflation_extra_charts']
+                                              as Map?)?['mom'] as List?) ??
+                                          const [])
+                                      .whereType<Map>()
+                                      .map((m) => m.cast<String, Object?>())
+                                      .toList(),
+                                  accentColor: accent,
                                 ),
                                 MediaFlatPivotView(
                                   key: ValueKey('media-pivot-$channelCode'),
@@ -770,6 +690,24 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
               hasActiveFilters: _hasActiveFilters,
               dynamicFilters: _dynamicFilters,
               selectedDynamicFilters: _selectedDynamicFilters,
+              onLoadFilterOptions: ({
+                required String column,
+                required String search,
+                required int offset,
+                required int limit,
+              }) =>
+                  _apiClient.getMediaFilterOptions(
+                tables: ((_selectedChannel?['source_tables'] as List?) ??
+                        const [])
+                    .map((e) => e.toString())
+                    .toList(),
+                column: column,
+                search: search,
+                offset: offset,
+                limit: limit,
+                analyticsConfig: (_selectedChannel?['analytics_config'] as Map?)
+                    ?.cast<String, Object?>(),
+              ),
               onDynamicFilterChanged: (col, val) {
                 setState(() {
                   if (val == null || val.isEmpty) {

@@ -1,17 +1,19 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from auth import UserContext, get_current_user
 from .excel_report_builder import build_media_excel_workbook
+from .filter_builder import get_filter_options_page
 from .pivot_builder import (
     build_flat_pivot,
     export_pivot_csv,
     export_pivot_xlsx,
     get_media_pivot_arrow,
     get_media_pivot_rows,
+    stream_media_data_csv,
 )
 from .service import build_media_channel_summary
 
@@ -27,6 +29,38 @@ class MediaSummaryRequest(BaseModel):
     category: str | None = None
     analytics_config: dict[str, Any] = Field(default_factory=dict)
     dynamic_filters: dict[str, Any] = Field(default_factory=dict)
+
+
+class MediaFilterOptionsRequest(BaseModel):
+    tables: list[str] = Field(default_factory=list)
+    column: str
+    search: str | None = None
+    offset: int = 0
+    limit: int = 50
+    analytics_config: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/filter-options")
+def post_media_filter_options(
+    payload: MediaFilterOptionsRequest,
+    user: UserContext = Depends(get_current_user),
+):
+    """Returns a paginated, server-side searched page of distinct filter values."""
+    try:
+        return get_filter_options_page(
+            requested_tables=payload.tables,
+            column=payload.column,
+            user=user,
+            search=payload.search,
+            offset=payload.offset,
+            limit=payload.limit,
+            analytics_config=payload.analytics_config,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Erro ao carregar opções de filtro '{payload.column}': {exc}",
+        ) from exc
 
 
 @router.post("/summary")
@@ -238,4 +272,38 @@ def export_media_dashboard_excel(
         raise HTTPException(
             status_code=400,
             detail=f"Erro ao exportar Excel do meio '{payload.channel_code}': {exc}",
+        ) from exc
+
+
+@router.post("/export-csv")
+def export_media_data_csv(
+    payload: MediaSummaryRequest,
+    max_rows: int = Query(1_000_000, ge=1, le=5_000_000),
+    user: UserContext = Depends(get_current_user),
+):
+    """Streams filtered dataset rows as UTF-8 BOM CSV for large exports (1M+ rows)."""
+    try:
+        table, generator = stream_media_data_csv(
+            requested_tables=payload.tables,
+            analytics_config=payload.analytics_config,
+            user=user,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            search=payload.search,
+            category=payload.category,
+            dynamic_filters=payload.dynamic_filters,
+            max_rows=max_rows,
+        )
+        safe_code = (table or payload.channel_code).replace(" ", "_") or "dados"
+        return StreamingResponse(
+            generator,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="dados_{safe_code}.csv"'
+            },
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Erro ao exportar CSV do meio '{payload.channel_code}': {exc}",
         ) from exc

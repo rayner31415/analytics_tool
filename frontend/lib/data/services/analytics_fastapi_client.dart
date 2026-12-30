@@ -689,6 +689,34 @@ class AnalyticsFastApiClient {
     return Uint8List.fromList(resp.data ?? const <int>[]);
   }
 
+  /// Fetches a paginated, server-side searched list of distinct filter options.
+  Future<({List<String> options, bool hasMore})> getMediaFilterOptions({
+    required List<String> tables,
+    required String column,
+    String? search,
+    int offset = 0,
+    int limit = 50,
+    Map<String, Object?>? analyticsConfig,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/media/filter-options',
+      data: {
+        'tables': tables,
+        'column': column,
+        if (search != null && search.trim().isNotEmpty)
+          'search': search.trim(),
+        'offset': offset,
+        'limit': limit,
+        'analytics_config': analyticsConfig ?? const <String, Object?>{},
+      },
+    );
+    final data = resp.data ?? const {};
+    final options = ((data['options'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .toList();
+    return (options: options, hasMore: data['has_more'] == true);
+  }
+
   /// Returns filtered pivot data as an Apache Arrow IPC binary stream.
   Future<({Uint8List bytes, String table, List<String> columns})>
       getMediaPivotArrow({
@@ -785,7 +813,45 @@ class AnalyticsFastApiClient {
         'analytics_config': analyticsConfig ?? const <String, Object?>{},
         'dynamic_filters': dynamicFilters ?? const <String, Object?>{},
       },
-      options: Options(responseType: ResponseType.bytes),
+      options: Options(
+        responseType: ResponseType.bytes,
+        receiveTimeout: const Duration(minutes: 5),
+      ),
+    );
+    return Uint8List.fromList(resp.data ?? const <int>[]);
+  }
+
+  /// Streams filtered dataset rows as UTF-8 BOM CSV (supports large 1M+ exports).
+  Future<Uint8List> exportMediaCsv({
+    required String channelCode,
+    required List<String> tables,
+    String? startDate,
+    String? endDate,
+    String? search,
+    String? category,
+    Map<String, Object?>? analyticsConfig,
+    Map<String, Object?>? dynamicFilters,
+    int maxRows = 1000000,
+  }) async {
+    final resp = await _dio.post<List<int>>(
+      '/api/media/export-csv',
+      queryParameters: {'max_rows': maxRows},
+      data: {
+        'channel_code': channelCode,
+        'tables': tables,
+        if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+        if (search != null && search.trim().isNotEmpty)
+          'search': search.trim(),
+        if (category != null && category.trim().isNotEmpty)
+          'category': category.trim(),
+        'analytics_config': analyticsConfig ?? const <String, Object?>{},
+        'dynamic_filters': dynamicFilters ?? const <String, Object?>{},
+      },
+      options: Options(
+        responseType: ResponseType.bytes,
+        receiveTimeout: const Duration(minutes: 5),
+      ),
     );
     return Uint8List.fromList(resp.data ?? const <int>[]);
   }

@@ -267,6 +267,42 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
     }
   }
 
+  Future<void> _exportCsv() async {
+    setState(() => _exporting = true);
+    try {
+      final bytes = await widget.apiClient.exportMediaCsv(
+        channelCode: widget.channelCode,
+        tables: widget.tables,
+        startDate: widget.startDate,
+        endDate: widget.endDate,
+        search: widget.search,
+        category: widget.category,
+        analyticsConfig: widget.analyticsConfig,
+        dynamicFilters: widget.dynamicFilters,
+      );
+      if (!mounted) return;
+      final blob = web.Blob(
+        [bytes.toJS].toJS,
+        web.BlobPropertyBag(type: 'text/csv;charset=utf-8'),
+      );
+      final url = web.URL.createObjectURL(blob);
+      final anchor = web.HTMLAnchorElement()
+        ..href = url
+        ..download = 'dados_${widget.channelCode}.csv';
+      anchor.click();
+      web.URL.revokeObjectURL(url);
+      AppMessaging.show(
+        context,
+        'Exportação CSV concluída.',
+        severity: AppMessageSeverity.success,
+      );
+    } catch (e) {
+      if (mounted) AppMessaging.showError(context, e);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   Future<void> _exportExcel() async {
     setState(() => _exporting = true);
     try {
@@ -351,6 +387,13 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
               tooltip: 'Recarregar dados',
               onPressed: _loading ? null : _loadRows,
               icon: const Icon(Icons.refresh_rounded, size: 18),
+            ),
+            OutlinedButton.icon(
+              onPressed: _exporting || _arrowBytes == null
+                  ? null
+                  : () => _exportCsv(),
+              icon: const Icon(Icons.download_rounded, size: 16),
+              label: const Text('Exportar CSV (dados)'),
             ),
             OutlinedButton.icon(
               onPressed: _exporting || _arrowBytes == null

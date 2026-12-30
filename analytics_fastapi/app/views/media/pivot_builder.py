@@ -309,6 +309,94 @@ def get_media_pivot_arrow(
     return table, arrow_bytes, cols
 
 
+def stream_media_data_csv(
+    *,
+    requested_tables: list[str],
+    analytics_config: dict[str, Any] | None,
+    user: UserContext,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    search: str | None = None,
+    category: str | None = None,
+    dynamic_filters: dict[str, Any] | None = None,
+    max_rows: int = 1_000_000,
+    batch_size: int = 10_000,
+):
+    """Yields UTF-8 BOM semicolon-delimited CSV chunks using keyset/offset batches
+    so large datasets (1M+ rows) stream with low memory overhead."""
+    available_list = repository.list_tables(user)
+    available_map = {t["table"].lower(): t for t in available_list}
+
+    pivot_cfg = (analytics_config or {}).get("pivot") or {}
+    if not isinstance(pivot_cfg, dict):
+        pivot_cfg = {}
+
+    preferred_tbl = str(pivot_cfg.get("table") or "").strip().lower()
+    meta = available_map.get(preferred_tbl) if preferred_tbl else None
+    if meta is None:
+        for t in requested_tables:
+            meta = available_map.get(str(t).strip().lower())
+            if meta is not None:
+                break
+    if meta is None:
+        return None, iter(())
+
+    table = meta["table"]
+    if not is_safe_ident(table):
+        return table, iter(())
+
+    cols = [c["name"] for c in meta.get("columns", [])]
+    period_col = pick_col(cols, ["month_year"], ["date", "data", "month", "mes", "period"])
+    cat_col = pick_col(cols, ["product_category_name"], ["category", "categoria", "segment", "grupo"])
+    where_parts = build_where_parts(
+        cols,
+        period_col=period_col,
+        cat_col=cat_col,
+        start_date=start_date,
+        end_date=end_date,
+        search=search,
+        category=category,
+        dynamic_filters=dynamic_filters,
+    )
+    where_sql = join_where(where_parts)
+
+    def _gen():
+        buf = io.StringIO()
+        writer = csv.writer(buf, delimiter=";")
+        wrote_header = False
+        offset = 0
+        remaining = max(1, int(max_rows))
+
+        while remaining > 0:
+            limit = min(int(batch_size), remaining)
+            res = repository.execute_query(
+                f"SELECT * FROM {table} {where_sql} LIMIT {limit} OFFSET {offset}",
+                user,
+            )
+            rows = res.get("rows") or []
+            if not rows:
+                break
+            if not wrote_header:
+                header_cols = list(rows[0].keys())
+                buf.write("\ufeff")
+                writer.writerow(header_cols)
+                wrote_header = True
+            else:
+                header_cols = list(rows[0].keys())
+            for r in rows:
+                writer.writerow([r.get(c, "") for c in header_cols])
+            yield buf.getvalue().encode("utf-8")
+            buf.seek(0)
+            buf.truncate(0)
+            fetched = len(rows)
+            offset += fetched
+            remaining -= fetched
+            if fetched < limit:
+                break
+
+    return table, _gen()
+
+
 def export_pivot_xlsx(pivot_result: dict[str, Any]) -> bytes:
     """Exports the flat pivot result as an Excel (.xlsx) workbook."""
     from openpyxl import Workbook

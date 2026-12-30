@@ -19,6 +19,11 @@ from .filter_builder import build_filters_meta
 from .inflation_builder import build_inflation_series
 from .kpi_builder import build_kpis
 from .sql_helpers import pick_col, resolve_tables_status
+from .summary_charts_builder import (
+    build_inflation_extra_charts,
+    build_summary_chart_pairs,
+    build_volume_grid_charts,
+)
 
 
 def build_media_channel_summary(
@@ -51,6 +56,9 @@ def build_media_channel_summary(
             "evolution": {"labels": [], "revenue": [], "qty": [], "avg_price": []},
             "categories": [],
             "inflation": {"ytd": {}, "yoy": {}, "mom": {}},
+            "summary_charts": [],
+            "inflation_extra_charts": {"ytd": [], "yoy": [], "mom": []},
+            "volume_grid": [],
         }
 
     table = primary_meta["table"]
@@ -108,6 +116,27 @@ def build_media_channel_summary(
         filter_kwargs=filter_kwargs,
         user=user,
     )
+    summary_charts = build_summary_chart_pairs(
+        available_map=available_map,
+        primary_meta=primary_meta,
+        analytics_config=analytics_config,
+        filter_kwargs=filter_kwargs,
+        user=user,
+    )
+    inflation_extra_charts = build_inflation_extra_charts(
+        available_map=available_map,
+        primary_meta=primary_meta,
+        analytics_config=analytics_config,
+        filter_kwargs=filter_kwargs,
+        user=user,
+    )
+    volume_grid = build_volume_grid_charts(
+        available_map=available_map,
+        primary_meta=primary_meta,
+        analytics_config=analytics_config,
+        filter_kwargs=filter_kwargs,
+        user=user,
+    )
 
     return {
         "channel_code": channel_code,
@@ -118,4 +147,7 @@ def build_media_channel_summary(
         "evolution": evolution,
         "categories": categories,
         "inflation": inflation,
+        "summary_charts": summary_charts,
+        "inflation_extra_charts": inflation_extra_charts,
+        "volume_grid": volume_grid,
     }

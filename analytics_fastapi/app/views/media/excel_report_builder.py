@@ -1,15 +1,15 @@
 """Modular multi-tab Excel (.xlsx) report builder for Media Inflation dashboards.
 
-Generates a styled workbook mirroring the dashboard tabs plus a raw `Dados`
-sheet formatted as an official Excel Table (`ListObject`):
-1. `Sumário` — KPIs, monthly evolution, top categories + native Excel charts
-2. `Inflação YTD` — monthly YTD inflation series + AreaChart
-3. `Inflação YoY` — monthly YoY inflation series + AreaChart
-4. `Inflação MoM` — monthly MoM inflation series + AreaChart
-5. `Volume` — monthly revenue & volume series + BarChart
-6. `Explorador (Pivot)` — dynamic formula-driven cross-tab referencing `Dados`
-   (`SUMIFS`, `AVERAGEIFS`, `COUNTIFS`) honoring configured row/column/value order
-7. `Dados` — filtered source dataset as a structured Excel Table
+Generates a styled workbook mirroring every visualization in the dashboard plus
+a structured `Dados` sheet and a native OOXML PivotTable:
+1. `Sumário` — KPIs + configured 2×2 chart pairs (evolution + share/top)
+2. `Inflação YTD` — custom title + main AreaChart + up to 2 extra charts
+3. `Inflação YoY` — custom title + main AreaChart + up to 2 extra charts
+4. `Inflação MoM` — custom title + main AreaChart + up to 2 extra charts
+5. `Volume` — included when `volume_grid` is configured (client dashboards):
+   renders up to 6 slots (evolution / share / top / perspective reference)
+6. `Explorador (Pivot)` — native OOXML PivotTable linked to `Dados`
+7. `Dados` — filtered source dataset as an official Excel Table (`DatasetPivot`)
 """
 
 from __future__ import annotations
@@ -27,6 +27,19 @@ from .sql_helpers import (
     join_where,
     pick_col,
 )
+
+# Okabe-Ito colorblind-safe palette (matches dashboard light surface)
+_OKABE_ITO = [
+    "0072B2",
+    "D55E00",
+    "009E73",
+    "CC79A7",
+    "E69F00",
+    "56B4E9",
+    "6B4C9A",
+    "3B7A57",
+]
+_OTHERS_HEX = "64748B"
 
 
 def _excel_col_letter(idx_1based: int) -> str:
@@ -72,7 +85,11 @@ def _extract_pivot_spec(
     if isinstance(raw_cols, list) and raw_cols:
         for c in raw_cols:
             key = str(c).strip().lower()
-            if key in col_low and col_low[key] not in col_fields and col_low[key] not in row_fields:
+            if (
+                key in col_low
+                and col_low[key] not in col_fields
+                and col_low[key] not in row_fields
+            ):
                 col_fields.append(col_low[key])
     else:
         legacy_col = str(pivot_cfg.get("column_field") or "").strip().lower()
@@ -120,7 +137,6 @@ def _build_inflation_values(
     labels = list(series.get("labels") or [])
     values = [float(v) for v in (series.get("values") or [])]
     val_col = str(series.get("value_column") or "").strip()
-
     if labels and len(labels) == len(values):
         return labels, values, val_col
 
@@ -183,6 +199,225 @@ def _autosize_columns(ws, max_width: int = 38) -> None:
         ws.column_dimensions[col_letter].width = max(12, min(max_len + 3, max_width))
 
 
+def _write_evolution_block(
+    ws,
+    *,
+    start_row: int,
+    title: str,
+    evo: dict[str, Any],
+    chart_anchor: str,
+    line_color: str = "0072B2",
+) -> int:
+    """Writes an evolution table + native LineChart. Returns next free row."""
+    from openpyxl.chart import LineChart, Reference
+    from openpyxl.styles import Font
+
+    labels = list(evo.get("labels") or [])
+    values = [float(v) for v in (evo.get("values") or [])]
+
+    ws.cell(row=start_row, column=1, value=title).font = Font(bold=True, size=11)
+    hdr_row = start_row + 1
+    ws.cell(row=hdr_row, column=1, value="Período")
+    ws.cell(row=hdr_row, column=2, value="Valor")
+    _style_header([ws.cell(row=hdr_row, column=1), ws.cell(row=hdr_row, column=2)], fill_hex="334155")
+
+    r = hdr_row + 1
+    for lbl, val in zip(labels, values):
+        ws.cell(row=r, column=1, value=lbl)
+        c = ws.cell(row=r, column=2, value=round(val, 2))
+        c.number_format = "#,##0.00"
+        r += 1
+
+    if len(labels) >= 2:
+        lc = LineChart()
+        lc.title = title
+        lc.style = 10
+        lc.width = 18
+        lc.height = 9
+        d_ref = Reference(ws, min_col=2, min_row=hdr_row, max_row=hdr_row + len(labels))
+        c_ref = Reference(ws, min_col=1, min_row=hdr_row + 1, max_row=hdr_row + len(labels))
+        lc.add_data(d_ref, titles_from_data=True)
+        lc.set_categories(c_ref)
+        lc.series[0].graphicalProperties.line.solidFill = line_color
+        ws.add_chart(lc, chart_anchor)
+
+    return max(r + 1, start_row + 18)
+
+
+def _write_share_block(
+    ws,
+    *,
+    start_row: int,
+    title: str,
+    share: dict[str, Any],
+    chart_anchor: str,
+) -> int:
+    """Writes a 100% stacked share table + native BarChart (Okabe-Ito)."""
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.styles import Font
+
+    labels = list(share.get("labels") or [])
+    series_list = list(share.get("series") or [])
+
+    ws.cell(row=start_row, column=1, value=title).font = Font(bold=True, size=11)
+    hdr_row = start_row + 1
+    ws.cell(row=hdr_row, column=1, value="Período")
+    for s_i, s in enumerate(series_list, start=2):
+        ws.cell(row=hdr_row, column=s_i, value=str(s.get("name") or ""))
+    _style_header(
+        [ws.cell(row=hdr_row, column=c) for c in range(1, max(2, len(series_list) + 2))],
+        fill_hex="334155",
+    )
+
+    r = hdr_row + 1
+    for l_i, lbl in enumerate(labels):
+        ws.cell(row=r, column=1, value=lbl)
+        for s_i, s in enumerate(series_list, start=2):
+            vals = s.get("values") or []
+            v = float(vals[l_i]) if l_i < len(vals) else 0.0
+            c = ws.cell(row=r, column=s_i, value=round(v, 2))
+            c.number_format = '0.00"%"'
+        r += 1
+
+    if len(labels) >= 1 and series_list:
+        bc = BarChart()
+        bc.type = "col"
+        bc.grouping = "stacked"
+        bc.overlap = 100
+        bc.title = title
+        bc.y_axis.scaling.min = 0
+        bc.y_axis.scaling.max = 100
+        bc.style = 10
+        bc.width = 18
+        bc.height = 9
+        d_ref = Reference(
+            ws,
+            min_col=2,
+            max_col=1 + len(series_list),
+            min_row=hdr_row,
+            max_row=hdr_row + len(labels),
+        )
+        c_ref = Reference(ws, min_col=1, min_row=hdr_row + 1, max_row=hdr_row + len(labels))
+        bc.add_data(d_ref, titles_from_data=True)
+        bc.set_categories(c_ref)
+        color_idx = 0
+        for s_i, s in enumerate(series_list):
+            name = str(s.get("name") or "").strip().lower()
+            hex_col = _OTHERS_HEX if name == "outros" else _OKABE_ITO[color_idx % len(_OKABE_ITO)]
+            if name != "outros":
+                color_idx += 1
+            bc.series[s_i].graphicalProperties.solidFill = hex_col
+            bc.series[s_i].graphicalProperties.line.solidFill = "FFFFFF"
+        ws.add_chart(bc, chart_anchor)
+
+    return max(r + 1, start_row + 18)
+
+
+def _write_top_block(
+    ws,
+    *,
+    start_row: int,
+    title: str,
+    top: dict[str, Any],
+    chart_anchor: str,
+) -> int:
+    """Writes a Top N ranking table + horizontal BarChart."""
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.styles import Font
+
+    labels = list(top.get("labels") or [])
+    values = [float(v) for v in (top.get("values") or [])]
+
+    ws.cell(row=start_row, column=1, value=title).font = Font(bold=True, size=11)
+    hdr_row = start_row + 1
+    ws.cell(row=hdr_row, column=1, value="Item")
+    ws.cell(row=hdr_row, column=2, value="Valor")
+    _style_header([ws.cell(row=hdr_row, column=1), ws.cell(row=hdr_row, column=2)], fill_hex="334155")
+
+    r = hdr_row + 1
+    for lbl, val in zip(labels, values):
+        ws.cell(row=r, column=1, value=lbl)
+        c = ws.cell(row=r, column=2, value=round(val, 2))
+        c.number_format = "#,##0.00"
+        r += 1
+
+    if labels:
+        bc = BarChart()
+        bc.type = "bar"
+        bc.title = title
+        bc.style = 10
+        bc.width = 18
+        bc.height = 9
+        d_ref = Reference(ws, min_col=2, min_row=hdr_row, max_row=hdr_row + len(labels))
+        c_ref = Reference(ws, min_col=1, min_row=hdr_row + 1, max_row=hdr_row + len(labels))
+        bc.add_data(d_ref, titles_from_data=True)
+        bc.set_categories(c_ref)
+        bc.series[0].graphicalProperties.solidFill = _OKABE_ITO[0]
+        ws.add_chart(bc, chart_anchor)
+
+    return max(r + 1, start_row + 18)
+
+
+def _write_generic_chart_item(
+    ws,
+    *,
+    start_row: int,
+    item: dict[str, Any],
+    chart_anchor: str,
+    color_idx: int = 0,
+) -> int:
+    from openpyxl.styles import Font
+
+    c_type = str(item.get("chart_type") or item.get("secondary_chart_type") or "evolution").lower()
+    title = str(item.get("title") or "Gráfico")
+    metric = str(item.get("metric_column") or "")
+    agg = str(item.get("aggregation") or "SUM")
+    share_col = str(item.get("share_column") or "")
+
+    if c_type == "perspective":
+        tbl = str(item.get("table") or "")
+        ws.cell(row=start_row, column=1, value=f"{title} (Perspective Viewer — tabela: {tbl})").font = Font(
+            bold=True, size=11
+        )
+        ws.cell(
+            row=start_row + 1,
+            column=1,
+            value="Consulte os dados completos na aba 'Dados' ou na tabela dinâmica 'Explorador (Pivot)'.",
+        ).font = Font(italic=True, size=10, color="64748B")
+        return start_row + 4
+
+    if c_type == "top":
+        top_n = item.get("top_n") or 6
+        label = f"{title} — Top {top_n}" + (f" por {share_col}" if share_col else "")
+        return _write_top_block(
+            ws,
+            start_row=start_row,
+            title=label,
+            top=item.get("top") or {},
+            chart_anchor=chart_anchor,
+        )
+
+    if c_type == "share":
+        label = f"{title} — Share (%)" + (f" por {share_col}" if share_col else "")
+        return _write_share_block(
+            ws,
+            start_row=start_row,
+            title=label,
+            share=item.get("share") or {},
+            chart_anchor=chart_anchor,
+        )
+
+    label = f"{title} — Evolução" + (f" ({agg} {metric})" if metric else "")
+    return _write_evolution_block(
+        ws,
+        start_row=start_row,
+        title=label,
+        evo=item.get("evolution") or {},
+        chart_anchor=chart_anchor,
+        line_color=_OKABE_ITO[color_idx % len(_OKABE_ITO)],
+    )
+
+
 def _write_inflation_sheet(
     wb,
     *,
@@ -191,6 +426,7 @@ def _write_inflation_sheet(
     labels: list[str],
     values: list[float],
     val_col: str,
+    extra_charts: list[dict[str, Any]],
 ) -> None:
     from openpyxl.chart import AreaChart, Reference
     from openpyxl.styles import Font
@@ -205,10 +441,7 @@ def _write_inflation_sheet(
 
     for lbl, val in zip(labels, values):
         ws.append([lbl, round(val, 2)])
-        ws.cell(row=ws.max_row, column=2).number_format = "0.00\"%\""
-
-    ws.freeze_panes = "A4"
-    _autosize_columns(ws)
+        ws.cell(row=ws.max_row, column=2).number_format = '0.00"%"'
 
     if len(labels) >= 2:
         chart = AreaChart()
@@ -216,8 +449,8 @@ def _write_inflation_sheet(
         chart.y_axis.title = "%"
         chart.x_axis.title = "Período"
         chart.style = 10
-        chart.width = 22
-        chart.height = 11
+        chart.width = 26
+        chart.height = 12
         data_ref = Reference(ws, min_col=2, min_row=3, max_row=3 + len(labels))
         cats_ref = Reference(ws, min_col=1, min_row=4, max_row=3 + len(labels))
         chart.add_data(data_ref, titles_from_data=True)
@@ -229,135 +462,18 @@ def _write_inflation_sheet(
         s.graphicalProperties.solidFill = color_hex
         ws.add_chart(chart, "D3")
 
-
-def _write_pivot_sheet(
-    wb,
-    *,
-    raw_cols: list[str],
-    raw_rows: list[dict[str, Any]],
-    row_fields: list[str],
-    col_fields: list[str],
-    value_fields: list[dict[str, str]],
-    max_row_combos: int = 80,
-    max_col_combos: int = 16,
-) -> None:
-    """Writes a dynamic formula-driven cross-tab referencing the `Dados` sheet."""
-    from openpyxl.styles import Font, PatternFill
-
-    ws = wb.create_sheet(title="Explorador (Pivot)")
-    ws["A1"] = "Tabela Dinâmica (Fórmulas vinculadas à aba Dados)"
-    ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = (
-        "Os valores abaixo são recalculados automaticamente via fórmulas Excel "
-        "(SUMIFS / AVERAGEIFS / COUNTIFS) a partir da tabela estruturada 'Dados'."
-    )
-    ws["A2"].font = Font(italic=True, size=10, color="64748B")
-
-    if not raw_rows or not row_fields or not value_fields:
-        ws["A4"] = "Sem dados suficientes para montar a pivot configurada."
-        return
-
-    col_idx_map = {c: i + 1 for i, c in enumerate(raw_cols)}
-    last_data_row = len(raw_rows) + 1
-
-    def data_range(col_name: str) -> str:
-        letter = _excel_col_letter(col_idx_map[col_name])
-        return f"Dados!${letter}$2:${letter}${last_data_row}"
-
-    # Extract ordered distinct row key tuples
-    row_keys: list[tuple[Any, ...]] = []
-    seen_r: set[tuple[Any, ...]] = set()
-    for r in raw_rows:
-        tup = tuple("" if r.get(rf) is None else str(r.get(rf)) for rf in row_fields)
-        if tup not in seen_r:
-            seen_r.add(tup)
-            row_keys.append(tup)
-        if len(row_keys) >= max_row_combos:
-            break
-
-    # Extract ordered distinct column split tuples (optional)
-    col_keys: list[tuple[Any, ...]] = []
-    if col_fields:
-        seen_c: set[tuple[Any, ...]] = set()
-        for r in raw_rows:
-            tup = tuple("" if r.get(cf) is None else str(r.get(cf)) for cf in col_fields)
-            if tup not in seen_c:
-                seen_c.add(tup)
-                col_keys.append(tup)
-        col_keys.sort()
-        col_keys = col_keys[:max_col_combos]
-
-    # Header row
-    header_row = 4
-    headers = list(row_fields)
-    col_specs: list[tuple[tuple[Any, ...] | None, dict[str, str]]] = []
-    if col_keys:
-        for ck in col_keys:
-            ck_label = " / ".join(str(x) for x in ck)
-            for vf in value_fields:
-                headers.append(f"{ck_label} • {vf['aggregation']}({vf['column']})")
-                col_specs.append((ck, vf))
-    else:
-        for vf in value_fields:
-            headers.append(f"{vf['aggregation']}({vf['column']})")
-            col_specs.append((None, vf))
-
-    ws.append([])
-    for c_i, h in enumerate(headers, start=1):
-        ws.cell(row=header_row, column=c_i, value=h)
-    _style_header(ws[header_row], fill_hex="0F172A")
-
-    # Populate rows with live Excel formulas
-    for r_offset, rkey in enumerate(row_keys):
-        excel_r = header_row + 1 + r_offset
-        for rf_i, val in enumerate(rkey, start=1):
-            ws.cell(row=excel_r, column=rf_i, value=val)
-
-        for s_i, (ck, vf) in enumerate(col_specs):
-            target_c = len(row_fields) + 1 + s_i
-            val_col = vf["column"]
-            agg = vf["aggregation"]
-
-            criteria_pairs: list[str] = []
-            for rf_i, rf_name in enumerate(row_fields):
-                cell_ref = f"${_excel_col_letter(rf_i + 1)}{excel_r}"
-                criteria_pairs.append(f"{data_range(rf_name)},{cell_ref}")
-            if ck is not None:
-                for cf_i, cf_name in enumerate(col_fields):
-                    escaped = str(ck[cf_i]).replace('"', '""')
-                    criteria_pairs.append(f'{data_range(cf_name)},"{escaped}"')
-
-            crit_str = ",".join(criteria_pairs)
-            if agg == "COUNT":
-                formula = f"=COUNTIFS({crit_str})"
-            elif agg == "AVG":
-                formula = f"=IFERROR(AVERAGEIFS({data_range(val_col)},{crit_str}),0)"
-            else:
-                # SUM (Excel 2016+ universal; MIN/MAXIFS require newer Excel engines)
-                formula = f"=SUMIFS({data_range(val_col)},{crit_str})"
-
-            cell = ws.cell(row=excel_r, column=target_c, value=formula)
-            cell.number_format = "#,##0.00" if agg != "COUNT" else "#,##0"
-
-    # Grand total row
-    total_r = header_row + 1 + len(row_keys)
-    ws.cell(row=total_r, column=1, value="Total Geral").font = Font(bold=True)
-    tot_fill = PatternFill(start_color="E2E8F0", end_color="E2E8F0", fill_type="solid")
-    for c_i in range(1, len(row_fields) + 1):
-        ws.cell(row=total_r, column=c_i).fill = tot_fill
-    for s_i in range(len(col_specs)):
-        target_c = len(row_fields) + 1 + s_i
-        col_let = _excel_col_letter(target_c)
-        cell = ws.cell(
-            row=total_r,
-            column=target_c,
-            value=f"=SUM({col_let}{header_row + 1}:{col_let}{total_r - 1})",
+    next_row = max(ws.max_row + 2, 26)
+    for idx, extra in enumerate(extra_charts[:2]):
+        anchor = f"D{next_row}"
+        next_row = _write_generic_chart_item(
+            ws,
+            start_row=next_row,
+            item=extra,
+            chart_anchor=anchor,
+            color_idx=idx,
         )
-        cell.font = Font(bold=True)
-        cell.fill = tot_fill
-        cell.number_format = "#,##0.00"
 
-    ws.freeze_panes = f"{_excel_col_letter(len(row_fields) + 1)}{header_row + 1}"
+    ws.freeze_panes = "A4"
     _autosize_columns(ws)
 
 
@@ -376,7 +492,6 @@ def build_media_excel_workbook(
 ) -> bytes:
     """Builds and returns the multi-tab `.xlsx` workbook as bytes."""
     from openpyxl import Workbook
-    from openpyxl.chart import BarChart, LineChart, Reference
     from openpyxl.styles import Font
     from openpyxl.worksheet.table import Table, TableStyleInfo
 
@@ -398,7 +513,6 @@ def build_media_excel_workbook(
         analytics_config, requested_tables, available_map
     )
 
-    # Fetch filtered dataset for `Dados` & formula-driven pivot
     raw_cols: list[str] = []
     raw_rows: list[dict[str, Any]] = []
     if pivot_table and is_safe_ident(pivot_table):
@@ -426,18 +540,15 @@ def build_media_excel_workbook(
 
     wb = Workbook()
 
-    # ── 1. Sumário ──────────────────────────────────────────────────────────
+    # ── 1. Sumário (KPIs + 2×2 configured chart pairs) ─────────────────────
     ws_sum = wb.active
     ws_sum.title = "Sumário"
     ws_sum["A1"] = f"Relatório de Inflação de Mídia — {channel_code}"
     ws_sum["A1"].font = Font(bold=True, size=14)
     ws_sum.append([])
-
-    # KPIs table
     ws_sum.append(["KPI", "Valor", "Variação (%)", "Formato", "Período mais recente", "Tabela"])
     _style_header(ws_sum[3])
-    kpis = summary.get("kpis") or []
-    for k in kpis:
+    for k in summary.get("kpis") or []:
         ws_sum.append([
             k.get("title", ""),
             k.get("value", 0),
@@ -446,106 +557,83 @@ def build_media_excel_workbook(
             k.get("last_period", ""),
             k.get("table", ""),
         ])
-    ws_sum.append([])
 
-    # Monthly evolution table
-    evo = summary.get("evolution") or {}
-    evo_labels = list(evo.get("labels") or [])
-    evo_rev = list(evo.get("revenue") or [])
-    evo_qty = list(evo.get("qty") or [])
-    evo_avg = list(evo.get("avg_price") or [])
-    evo_header_row = ws_sum.max_row + 1
-    ws_sum.append(["Período", "Receita / Investimento", "Volume (Qtd.)", "Preço Médio"])
-    _style_header(ws_sum[evo_header_row], fill_hex="334155")
-    for i, lbl in enumerate(evo_labels):
-        ws_sum.append([
-            lbl,
-            evo_rev[i] if i < len(evo_rev) else 0,
-            evo_qty[i] if i < len(evo_qty) else 0,
-            evo_avg[i] if i < len(evo_avg) else 0,
-        ])
-    evo_last_row = ws_sum.max_row
+    next_row = ws_sum.max_row + 2
+    for idx, pair in enumerate((summary.get("summary_charts") or [])[:2]):
+        p_title = str(pair.get("title") or f"Métrica {idx + 1}")
+        p_metric = str(pair.get("metric_column") or "")
+        p_agg = str(pair.get("aggregation") or "SUM")
+        p_share_col = str(pair.get("share_column") or "")
+        sec_type = str(pair.get("secondary_chart_type") or "share").lower()
 
-    # Top categories table
-    ws_sum.append([])
-    cats = list(summary.get("categories") or [])
-    cat_header_row = ws_sum.max_row + 1
-    ws_sum.append(["Categoria", "Receita"])
-    _style_header(ws_sum[cat_header_row], fill_hex="334155")
-    for c in cats:
-        ws_sum.append([c.get("name", ""), c.get("revenue", 0)])
-    cat_last_row = ws_sum.max_row
-
-    if len(evo_labels) >= 2:
-        lc = LineChart()
-        lc.title = "Evolução Mensal (Receita / Investimento)"
-        lc.style = 10
-        lc.width = 20
-        lc.height = 10
-        d_ref = Reference(ws_sum, min_col=2, min_row=evo_header_row, max_row=evo_last_row)
-        c_ref = Reference(ws_sum, min_col=1, min_row=evo_header_row + 1, max_row=evo_last_row)
-        lc.add_data(d_ref, titles_from_data=True)
-        lc.set_categories(c_ref)
-        ws_sum.add_chart(lc, "H3")
-
-    if cats:
-        bc = BarChart()
-        bc.type = "bar"
-        bc.title = "Top Categorias"
-        bc.style = 10
-        bc.width = 20
-        bc.height = 10
-        d_ref = Reference(ws_sum, min_col=2, min_row=cat_header_row, max_row=cat_last_row)
-        c_ref = Reference(ws_sum, min_col=1, min_row=cat_header_row + 1, max_row=cat_last_row)
-        bc.add_data(d_ref, titles_from_data=True)
-        bc.set_categories(c_ref)
-        ws_sum.add_chart(bc, "H20")
+        next_row = _write_evolution_block(
+            ws_sum,
+            start_row=next_row,
+            title=f"{p_title} — Evolução ({p_agg} {p_metric})",
+            evo=pair.get("evolution") or {},
+            chart_anchor=f"H{next_row}",
+            line_color=_OKABE_ITO[idx % len(_OKABE_ITO)],
+        )
+        if sec_type == "top":
+            top_n = pair.get("top_n") or 6
+            next_row = _write_top_block(
+                ws_sum,
+                start_row=next_row,
+                title=f"{p_title} — Top {top_n}" + (f" por {p_share_col}" if p_share_col else ""),
+                top=pair.get("top") or {},
+                chart_anchor=f"H{next_row}",
+            )
+        else:
+            next_row = _write_share_block(
+                ws_sum,
+                start_row=next_row,
+                title=f"{p_title} — Share (%)" + (f" por {p_share_col}" if p_share_col else ""),
+                share=pair.get("share") or {},
+                chart_anchor=f"H{next_row}",
+            )
 
     ws_sum.freeze_panes = "A4"
     _autosize_columns(ws_sum)
 
-    # ── 2–4. Inflação YTD / YoY / MoM ──────────────────────────────────────
-    for sheet_title, mode_key, label in [
+    # ── 2–4. Inflação YTD / YoY / MoM (with custom titles + 2 extra charts) ─
+    inf_pairs_cfg = (analytics_config or {}).get("inflation_pairs") or {}
+    extra_map = summary.get("inflation_extra_charts") or {}
+    for sheet_title, mode_key, fallback_label in [
         ("Inflação YTD", "ytd", f"Inflação YTD — {channel_code} (%)"),
         ("Inflação YoY", "yoy", f"Inflação YoY — {channel_code} (%)"),
         ("Inflação MoM", "mom", f"Inflação MoM — {channel_code} (%)"),
     ]:
+        custom_title = ""
+        if isinstance(inf_pairs_cfg, dict) and isinstance(inf_pairs_cfg.get(mode_key), dict):
+            custom_title = str(inf_pairs_cfg[mode_key].get("title") or "").strip()
         labels, values, val_col = _build_inflation_values(summary, mode_key)
         _write_inflation_sheet(
             wb,
             title=sheet_title,
-            series_label=label,
+            series_label=custom_title or fallback_label,
             labels=labels,
             values=values,
             val_col=val_col,
+            extra_charts=list(extra_map.get(mode_key) or []),
         )
 
-    # ── 5. Volume ───────────────────────────────────────────────────────────
-    ws_vol = wb.create_sheet(title="Volume")
-    ws_vol["A1"] = f"Receita e Volume — {channel_code}"
-    ws_vol["A1"].font = Font(bold=True, size=13)
-    ws_vol.append([])
-    ws_vol.append(["Período", "Receita / Investimento", "Volume (Qtd.)"])
-    _style_header(ws_vol[3])
-    for i, lbl in enumerate(evo_labels):
-        ws_vol.append([
-            lbl,
-            evo_rev[i] if i < len(evo_rev) else 0,
-            evo_qty[i] if i < len(evo_qty) else 0,
-        ])
-    if len(evo_labels) >= 2:
-        vc = BarChart()
-        vc.title = f"Receita e Volume — {channel_code}"
-        vc.style = 10
-        vc.width = 22
-        vc.height = 11
-        d_ref = Reference(ws_vol, min_col=2, max_col=3, min_row=3, max_row=3 + len(evo_labels))
-        c_ref = Reference(ws_vol, min_col=1, min_row=4, max_row=3 + len(evo_labels))
-        vc.add_data(d_ref, titles_from_data=True)
-        vc.set_categories(c_ref)
-        ws_vol.add_chart(vc, "E3")
-    ws_vol.freeze_panes = "A4"
-    _autosize_columns(ws_vol)
+    # ── 5. Volume (client-only 6-slot grid) ────────────────────────────────
+    volume_items = list(summary.get("volume_grid") or [])
+    if volume_items:
+        ws_vol = wb.create_sheet(title="Volume")
+        ws_vol["A1"] = f"Volume — {channel_code}"
+        ws_vol["A1"].font = Font(bold=True, size=14)
+        v_row = 3
+        for idx, item in enumerate(volume_items[:6]):
+            v_row = _write_generic_chart_item(
+                ws_vol,
+                start_row=v_row,
+                item=item,
+                chart_anchor=f"H{v_row}",
+                color_idx=idx,
+            )
+        ws_vol.freeze_panes = "A3"
+        _autosize_columns(ws_vol)
 
     # ── 6. Explorador (Pivot) — target sheet for native OOXML PivotTable ───
     ws_piv = wb.create_sheet(title="Explorador (Pivot)")
@@ -606,4 +694,3 @@ def build_media_excel_workbook(
             location_ref="A4:H25",
         )
     return xlsx_bytes
-
