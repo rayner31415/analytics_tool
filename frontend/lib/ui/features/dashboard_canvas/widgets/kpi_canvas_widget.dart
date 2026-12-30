@@ -4,6 +4,7 @@ import '../../../core/widgets/skeleton_loader.dart';
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../core/widgets/app_dropdown_menu.dart';
 import '../../../core/widgets/echarts_view.dart';
+import '../../../core/widgets/kpi_number_formatter.dart';
 
 import '../../../core/l10n/app_localizations.dart';
 class KpiCardConfig {
@@ -145,14 +146,11 @@ class _KpiCanvasWidgetState extends State<KpiCanvasWidget> {
   }
 
   String _formatValue(double v) {
-    switch (widget.config.format) {
-      case 'currency':
-        return 'R\$ ${v.toStringAsFixed(2)}';
-      case 'percentage':
-        return '${v.toStringAsFixed(1)}%';
-      default:
-        return v >= 1000 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
-    }
+    return KpiNumberFormatter.format(
+      v,
+      format: widget.config.format,
+      localeCode: AppLocalizations.current.code,
+    );
   }
 
   Future<void> _openConfigDialog() async {
@@ -223,15 +221,19 @@ class _KpiCanvasWidgetState extends State<KpiCanvasWidget> {
                   labelText: AppLocalizations.tr('Formatação'),
                   entries: [
                     DropdownMenuEntry(
-                      value: 'number',
-                      label: AppLocalizations.tr('Número'),
+                      value: 'integer',
+                      label: AppLocalizations.tr('Inteiro'),
+                    ),
+                    DropdownMenuEntry(
+                      value: 'float',
+                      label: AppLocalizations.tr('Decimal (Float)'),
                     ),
                     const DropdownMenuEntry(
                       value: 'currency',
                       label: 'Moeda (R\$)',
                     ),
                     DropdownMenuEntry(
-                      value: 'percentage',
+                      value: 'percent',
                       label: AppLocalizations.tr('Percentual (%)'),
                     ),
                   ],

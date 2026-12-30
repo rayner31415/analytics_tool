@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../data/services/core_django_client.dart';
 import '../models/repository_node.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 class RepositoryManagerViewModel extends ChangeNotifier {
   RepositoryManagerViewModel({required CoreDjangoClient authClient})
@@ -88,7 +89,7 @@ class RepositoryManagerViewModel extends ChangeNotifier {
       }
       await _loadNodes();
     } catch (e) {
-      _errorMessage = 'Erro ao carregar repositório: $e';
+      _errorMessage = 'Erro ao carregar repositório: ${AppMessaging.extractMessage(e)}';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -102,7 +103,7 @@ class RepositoryManagerViewModel extends ChangeNotifier {
     try {
       await _loadNodes();
     } catch (e) {
-      _errorMessage = 'Erro ao atualizar repositório: $e';
+      _errorMessage = 'Erro ao atualizar repositório: ${AppMessaging.extractMessage(e)}';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -228,7 +229,7 @@ class RepositoryManagerViewModel extends ChangeNotifier {
       await _loadNodes();
       return true;
     } catch (e) {
-      _errorMessage = 'Erro ao criar pasta: $e';
+      _errorMessage = 'Erro ao criar pasta: ${AppMessaging.extractMessage(e)}';
       return false;
     } finally {
       _isBusy = false;
@@ -252,7 +253,7 @@ class RepositoryManagerViewModel extends ChangeNotifier {
       await _loadNodes();
       return true;
     } catch (e) {
-      _errorMessage = 'Erro ao vincular item: $e';
+      _errorMessage = 'Erro ao vincular item: ${AppMessaging.extractMessage(e)}';
       return false;
     } finally {
       _isBusy = false;
@@ -276,7 +277,7 @@ class RepositoryManagerViewModel extends ChangeNotifier {
       await _loadNodes();
       return true;
     } catch (e) {
-      _errorMessage = 'Erro ao renomear item: $e';
+      _errorMessage = 'Erro ao renomear item: ${AppMessaging.extractMessage(e)}';
       return false;
     } finally {
       _isBusy = false;
@@ -296,7 +297,7 @@ class RepositoryManagerViewModel extends ChangeNotifier {
       await _loadNodes();
       return true;
     } catch (e) {
-      _errorMessage = 'Erro ao mover item: $e';
+      _errorMessage = 'Erro ao mover item: ${AppMessaging.extractMessage(e)}';
       return false;
     } finally {
       _isBusy = false;
@@ -316,7 +317,7 @@ class RepositoryManagerViewModel extends ChangeNotifier {
       await _loadNodes();
       return true;
     } catch (e) {
-      _errorMessage = 'Erro ao excluir item: $e';
+      _errorMessage = 'Erro ao excluir item: ${AppMessaging.extractMessage(e)}';
       return false;
     } finally {
       _isBusy = false;
@@ -333,7 +334,7 @@ class RepositoryManagerViewModel extends ChangeNotifier {
       await _loadNodes();
       return count;
     } catch (e) {
-      _errorMessage = 'Erro ao sincronizar itens: $e';
+      _errorMessage = 'Erro ao sincronizar itens: ${AppMessaging.extractMessage(e)}';
       return 0;
     } finally {
       _isBusy = false;

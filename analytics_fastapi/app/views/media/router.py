@@ -1,16 +1,62 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
 from auth import UserContext, get_current_user
+from .excel_report_builder import build_media_excel_workbook
+from .pivot_builder import (
+    build_flat_pivot,
+    export_pivot_csv,
+    export_pivot_xlsx,
+    get_media_pivot_rows,
+)
 from .service import build_media_channel_summary
 
 router = APIRouter(prefix="/api/media", tags=["media"])
+
+
+class MediaSummaryRequest(BaseModel):
+    channel_code: str
+    tables: list[str] = Field(default_factory=list)
+    start_date: str | None = None
+    end_date: str | None = None
+    search: str | None = None
+    category: str | None = None
+    analytics_config: dict[str, Any] = Field(default_factory=dict)
+    dynamic_filters: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/summary")
+def post_media_channel_summary(
+    payload: MediaSummaryRequest,
+    user: UserContext = Depends(get_current_user),
+):
+    try:
+        return build_media_channel_summary(
+            channel_code=payload.channel_code,
+            requested_tables=payload.tables,
+            user=user,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            search=payload.search,
+            category=payload.category,
+            analytics_config=payload.analytics_config,
+            dynamic_filters=payload.dynamic_filters,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Erro ao gerar sumário do meio de mídia '{payload.channel_code}': {exc}",
+        ) from exc
 
 
 @router.get("/summary")
 def get_media_channel_summary(
     channel_code: str = Query(..., description="Código do meio de mídia"),
     tables: str = Query(
-        "retail_price",
+        "",
         description="Lista separada por vírgula das tabelas DuckDB vinculadas ao meio",
     ),
     start_date: str | None = Query(None, description="Data inicial (YYYY-MM-DD)"),
@@ -36,3 +82,126 @@ def get_media_channel_summary(
             detail=f"Erro ao gerar sumário do meio de mídia '{channel_code}': {exc}",
         ) from exc
 
+
+@router.post("/pivot-data")
+def post_media_pivot_data(
+    payload: MediaSummaryRequest,
+    user: UserContext = Depends(get_current_user),
+):
+    """Returns filtered raw rows for the Perspective Pivot Explorer."""
+    try:
+        return get_media_pivot_rows(
+            requested_tables=payload.tables,
+            analytics_config=payload.analytics_config,
+            user=user,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            search=payload.search,
+            category=payload.category,
+            dynamic_filters=payload.dynamic_filters,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Erro ao carregar dados filtrados da pivot '{payload.channel_code}': {exc}",
+        ) from exc
+
+
+@router.post("/pivot")
+def post_media_flat_pivot(
+    payload: MediaSummaryRequest,
+    user: UserContext = Depends(get_current_user),
+):
+    try:
+        return build_flat_pivot(
+            requested_tables=payload.tables,
+            analytics_config=payload.analytics_config,
+            user=user,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            search=payload.search,
+            category=payload.category,
+            dynamic_filters=payload.dynamic_filters,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Erro ao calcular pivot do meio '{payload.channel_code}': {exc}",
+        ) from exc
+
+
+@router.post("/pivot/export")
+def export_media_flat_pivot(
+    payload: MediaSummaryRequest,
+    format: str = Query("csv", description="Formato de exportação: csv ou xlsx"),
+    user: UserContext = Depends(get_current_user),
+):
+    try:
+        pivot = build_flat_pivot(
+            requested_tables=payload.tables,
+            analytics_config=payload.analytics_config,
+            user=user,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            search=payload.search,
+            category=payload.category,
+            dynamic_filters=payload.dynamic_filters,
+            max_rows=5000,
+        )
+        fmt = format.strip().lower()
+        safe_code = payload.channel_code.replace(" ", "_") or "media"
+        if fmt in ("xlsx", "excel"):
+            content = export_pivot_xlsx(pivot)
+            return Response(
+                content=content,
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers={
+                    "Content-Disposition": f'attachment; filename="pivot_{safe_code}.xlsx"'
+                },
+            )
+        content = export_pivot_csv(pivot)
+        return Response(
+            content=content,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="pivot_{safe_code}.csv"'
+            },
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Erro ao exportar pivot do meio '{payload.channel_code}': {exc}",
+        ) from exc
+
+
+@router.post("/export-excel")
+def export_media_dashboard_excel(
+    payload: MediaSummaryRequest,
+    user: UserContext = Depends(get_current_user),
+):
+    """Exports a multi-tab Excel workbook mirroring all dashboard tabs plus `Dados`."""
+    try:
+        content = build_media_excel_workbook(
+            channel_code=payload.channel_code,
+            requested_tables=payload.tables,
+            user=user,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            search=payload.search,
+            category=payload.category,
+            analytics_config=payload.analytics_config,
+            dynamic_filters=payload.dynamic_filters,
+        )
+        safe_code = payload.channel_code.replace(" ", "_") or "media"
+        return Response(
+            content=content,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="dashboard_{safe_code}.xlsx"'
+            },
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Erro ao exportar Excel do meio '{payload.channel_code}': {exc}",
+        ) from exc

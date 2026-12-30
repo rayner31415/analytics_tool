@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/widgets/skeleton_loader.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 class _AuditCategoryTab {
   const _AuditCategoryTab({
@@ -175,7 +176,7 @@ class AuditLogsMultitabCardState extends State<AuditLogsMultitabCard>
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => st.error = 'Erro ao carregar registros: $e');
+      setState(() => st.error = 'Erro ao carregar registros: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) {
         setState(() => st.loading = false);

@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import '../../../../data/services/core_django_client.dart';
 import '../models/api_endpoint_source.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 class ApiSourcesViewModel extends ChangeNotifier {
   ApiSourcesViewModel({required CoreDjangoClient authClient})
@@ -80,7 +81,7 @@ class ApiSourcesViewModel extends ChangeNotifier {
       }
       _selected ??= _endpoints.isNotEmpty ? _endpoints.first : null;
     } catch (e) {
-      _error = 'Erro ao carregar endpoints: $e';
+      _error = 'Erro ao carregar endpoints: ${AppMessaging.extractMessage(e)}';
     } finally {
       _loadingList = false;
       notifyListeners();
@@ -110,7 +111,7 @@ class ApiSourcesViewModel extends ChangeNotifier {
       await _authClient.deleteApiEndpoint(source.id);
       await loadEndpoints();
     } catch (e) {
-      _error = 'Erro ao excluir endpoint: $e';
+      _error = 'Erro ao excluir endpoint: ${AppMessaging.extractMessage(e)}';
       notifyListeners();
     }
   }
@@ -142,7 +143,7 @@ class ApiSourcesViewModel extends ChangeNotifier {
       _statusMessage =
           'HTTP $status • ${_rows.length} registros${_truncated ? ' (truncado em ${source.maxRows})' : ''}';
     } catch (e) {
-      _error = 'Erro ao consultar endpoint: $e';
+      _error = 'Erro ao consultar endpoint: ${AppMessaging.extractMessage(e)}';
       _statusMessage = 'Falha na consulta';
     } finally {
       _loadingData = false;
@@ -269,7 +270,8 @@ class ApiSourcesViewModel extends ChangeNotifier {
         notifyListeners();
       });
     } catch (e) {
-      _error = 'Não foi possível abrir o WebSocket: $e';
+      _error =
+          'Não foi possível abrir o WebSocket: ${AppMessaging.extractMessage(e)}';
       notifyListeners();
     }
   }

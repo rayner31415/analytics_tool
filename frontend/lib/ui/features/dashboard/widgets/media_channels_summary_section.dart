@@ -3,15 +3,18 @@ import 'package:flutter/material.dart';
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
 import '../../../../domain/models/dashboard_metrics.dart';
+import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/echarts_view.dart';
 import '../../../core/widgets/kpi_card.dart';
+import '../../../core/widgets/kpi_number_formatter.dart';
 
 /// Modular summary dashboard widget for registered Media Channels.
 ///
 /// Loads active `MediaChannel` entries from `core_django`, then queries
 /// `analytics_fastapi` (`/api/media/summary`) using the channel's configured
-/// DuckDB tables (defaulting to `retail_price` as mock data).
+/// DuckDB tables configured on the Media Channel.
 class MediaChannelsSummarySection extends StatefulWidget {
   const MediaChannelsSummarySection({
     super.key,
@@ -128,7 +131,7 @@ class _MediaChannelsSummarySectionState
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao carregar meios de mídia: $e');
+      setState(() => _error = AppMessaging.extractMessage(e));
     } finally {
       if (mounted) setState(() => _loadingChannels = false);
     }
@@ -148,7 +151,7 @@ class _MediaChannelsSummarySectionState
     try {
       final data = await _apiClient.getMediaChannelSummary(
         channelCode: code,
-        tables: tables.isEmpty ? const ['retail_price'] : tables,
+        tables: tables,
         startDate: _dateRange != null ? _fmtIso(_dateRange!.start) : null,
         endDate: _dateRange != null ? _fmtIso(_dateRange!.end) : null,
         search: _searchController.text.trim(),
@@ -166,7 +169,7 @@ class _MediaChannelsSummarySectionState
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao carregar sumário do meio: $e');
+      setState(() => _error = AppMessaging.extractMessage(e));
     } finally {
       if (mounted) setState(() => _loadingSummary = false);
     }
@@ -181,14 +184,16 @@ class _MediaChannelsSummarySectionState
             const [])
         .map((e) => (e as num).toDouble())
         .toList();
-    final primaryTable = (_summary?['primary_table'] as String?) ?? 'retail_price';
+    final primaryTable = (_summary?['primary_table'] as String?) ?? '';
 
     return raw.map((k) {
       final val = (k['value'] as num?)?.toDouble() ?? 0.0;
       final fmt = k['format'] as String?;
-      final formatted = fmt == 'currency'
-          ? 'R\$ ${val.toStringAsFixed(2)}'
-          : val.round().toString();
+      final formatted = KpiNumberFormatter.format(
+        val,
+        format: fmt,
+        localeCode: AppLocalizations.current.code,
+      );
       return KpiMetric(
         id: '${k['id']}',
         title: '${k['title']}',
@@ -292,7 +297,6 @@ class _MediaChannelsSummarySectionState
         .whereType<Map>()
         .map((m) => m.cast<String, Object?>())
         .toList();
-    final isMock = _summary?['is_mock'] == true;
 
     if (_loadingChannels) {
       return const Center(child: CircularProgressIndicator());
@@ -334,12 +338,6 @@ class _MediaChannelsSummarySectionState
               onPressed: _loadingSummary ? null : _loadChannels,
               icon: const Icon(Icons.refresh_rounded, size: 18),
             ),
-            if (isMock)
-              const Chip(
-                avatar: Icon(Icons.science_outlined, size: 14),
-                label: Text('Mock: retail_price'),
-                visualDensity: VisualDensity.compact,
-              ),
             for (final t in tablesStatus)
               Chip(
                 avatar: Icon(

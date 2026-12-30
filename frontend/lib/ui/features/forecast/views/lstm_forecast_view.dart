@@ -11,6 +11,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/echarts_view.dart';
 import '../../../core/widgets/perspective_viewer_widget.dart';
 import '../../../core/widgets/skeleton_loader.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// Modular LSTM time-series forecasting studio allowing users to pick any
 /// authorized DuckDB table, configure LSTM hyperparameters, inspect ECharts
@@ -135,7 +136,7 @@ class _LstmForecastViewState extends State<LstmForecastView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao salvar modelo: $e')),
+          SnackBar(content: Text('Erro ao salvar modelo: ${AppMessaging.extractMessage(e)}')),
         );
       }
     }
@@ -162,7 +163,7 @@ class _LstmForecastViewState extends State<LstmForecastView> {
         _engine = (res['engine'] ?? _engine).toString();
       });
     } catch (e) {
-      if (mounted) setState(() => _error = 'Erro ao executar modelo salvo: $e');
+      if (mounted) setState(() => _error = 'Erro ao executar modelo salvo: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -173,7 +174,7 @@ class _LstmForecastViewState extends State<LstmForecastView> {
       await _api.deleteSavedForecastModel(modelId);
       await _loadSavedModels();
     } catch (e) {
-      if (mounted) setState(() => _error = 'Erro ao excluir modelo: $e');
+      if (mounted) setState(() => _error = 'Erro ao excluir modelo: ${AppMessaging.extractMessage(e)}');
     }
   }
 
@@ -203,7 +204,7 @@ class _LstmForecastViewState extends State<LstmForecastView> {
         await _loadColumns(_selectedTable!);
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Erro ao carregar tabelas: $e');
+      if (mounted) setState(() => _error = 'Erro ao carregar tabelas: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _loadingMeta = false);
     }
@@ -234,7 +235,7 @@ class _LstmForecastViewState extends State<LstmForecastView> {
         _groupCol = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = 'Erro ao ler colunas: $e');
+      if (mounted) setState(() => _error = 'Erro ao ler colunas: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _loadingMeta = false);
     }
@@ -273,7 +274,7 @@ class _LstmForecastViewState extends State<LstmForecastView> {
         _engine = (res['engine'] ?? _engine).toString();
       });
     } catch (e) {
-      if (mounted) setState(() => _error = 'Falha no treinamento LSTM: $e');
+      if (mounted) setState(() => _error = 'Falha no treinamento LSTM: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _running = false);
     }

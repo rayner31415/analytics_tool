@@ -7,6 +7,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/streaming_cursor.dart';
 
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 class _ChatMessage {
   _ChatMessage({
     required this.isUser,
@@ -213,7 +214,7 @@ class _AiChatViewState extends State<AiChatView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        assistantMsg.text = 'Erro: $e';
+        assistantMsg.text = 'Erro: ${AppMessaging.extractMessage(e)}';
       });
     } finally {
       if (mounted) {

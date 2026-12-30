@@ -5,6 +5,7 @@ import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/skeleton_loader.dart';
 import '../models/notebook_models.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// Dialog for creating, managing, running, and inspecting logs of
 /// scheduled notebook executions.
@@ -78,7 +79,7 @@ class _NotebookSchedulesDialogState extends State<NotebookSchedulesDialog>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Erro ao carregar agendamentos: $e';
+        _error = 'Erro ao carregar agendamentos: ${AppMessaging.extractMessage(e)}';
         _loading = false;
       });
     }
@@ -125,7 +126,7 @@ class _NotebookSchedulesDialogState extends State<NotebookSchedulesDialog>
       await _loadData();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Falha ao criar agendamento: $e');
+      setState(() => _error = 'Falha ao criar agendamento: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -137,7 +138,7 @@ class _NotebookSchedulesDialogState extends State<NotebookSchedulesDialog>
       await _loadData();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao alterar status: $e');
+      setState(() => _error = 'Erro ao alterar status: ${AppMessaging.extractMessage(e)}');
     }
   }
 
@@ -161,7 +162,7 @@ class _NotebookSchedulesDialogState extends State<NotebookSchedulesDialog>
       _tabController.animateTo(1);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Falha na execução: $e');
+      setState(() => _error = 'Falha na execução: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _runningId = null);
     }
@@ -173,7 +174,7 @@ class _NotebookSchedulesDialogState extends State<NotebookSchedulesDialog>
       await _loadData();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao remover: $e');
+      setState(() => _error = 'Erro ao remover: ${AppMessaging.extractMessage(e)}');
     }
   }
 

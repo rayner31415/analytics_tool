@@ -582,10 +582,34 @@ class AnalyticsFastApiClient {
     String? endDate,
     String? search,
     String? category,
+    Map<String, Object?>? analyticsConfig,
+    Map<String, Object?>? dynamicFilters,
   }) async {
+    final effectiveTables = tables;
+    if ((analyticsConfig != null && analyticsConfig.isNotEmpty) ||
+        (dynamicFilters != null && dynamicFilters.isNotEmpty)) {
+      final resp = await _dio.post<Map<String, dynamic>>(
+        '/api/media/summary',
+        data: {
+          'channel_code': channelCode,
+          'tables': effectiveTables,
+          if (startDate != null && startDate.isNotEmpty)
+            'start_date': startDate,
+          if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+          if (category != null && category.trim().isNotEmpty)
+            'category': category.trim(),
+          'analytics_config': analyticsConfig ?? const <String, Object?>{},
+          'dynamic_filters': dynamicFilters ?? const <String, Object?>{},
+        },
+      );
+      return (resp.data ?? const {}).cast<String, Object?>();
+    }
+
     final params = <String, dynamic>{
       'channel_code': channelCode,
-      'tables': tables.isEmpty ? 'retail_price' : tables.join(','),
+      'tables': effectiveTables.join(','),
     };
     if (startDate != null && startDate.isNotEmpty) {
       params['start_date'] = startDate;
@@ -604,6 +628,125 @@ class AnalyticsFastApiClient {
       queryParameters: params,
     );
     return (resp.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<Map<String, Object?>> getMediaPivot({
+    required String channelCode,
+    required List<String> tables,
+    String? startDate,
+    String? endDate,
+    String? search,
+    String? category,
+    Map<String, Object?>? analyticsConfig,
+    Map<String, Object?>? dynamicFilters,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/media/pivot',
+      data: {
+        'channel_code': channelCode,
+        'tables': tables,
+        if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+        if (search != null && search.trim().isNotEmpty)
+          'search': search.trim(),
+        if (category != null && category.trim().isNotEmpty)
+          'category': category.trim(),
+        'analytics_config': analyticsConfig ?? const <String, Object?>{},
+        'dynamic_filters': dynamicFilters ?? const <String, Object?>{},
+      },
+    );
+    return (resp.data ?? const {}).cast<String, Object?>();
+  }
+
+  Future<Uint8List> exportMediaPivot({
+    required String channelCode,
+    required List<String> tables,
+    required String format, // 'csv' or 'xlsx'
+    String? startDate,
+    String? endDate,
+    String? search,
+    String? category,
+    Map<String, Object?>? analyticsConfig,
+    Map<String, Object?>? dynamicFilters,
+  }) async {
+    final resp = await _dio.post<List<int>>(
+      '/api/media/pivot/export',
+      queryParameters: {'format': format},
+      data: {
+        'channel_code': channelCode,
+        'tables': tables,
+        if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+        if (search != null && search.trim().isNotEmpty)
+          'search': search.trim(),
+        if (category != null && category.trim().isNotEmpty)
+          'category': category.trim(),
+        'analytics_config': analyticsConfig ?? const <String, Object?>{},
+        'dynamic_filters': dynamicFilters ?? const <String, Object?>{},
+      },
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(resp.data ?? const <int>[]);
+  }
+
+  /// Returns filtered raw rows for the configured Perspective Pivot table.
+  Future<List<Map<String, Object?>>> getMediaPivotRows({
+    required String channelCode,
+    required List<String> tables,
+    String? startDate,
+    String? endDate,
+    String? search,
+    String? category,
+    Map<String, Object?>? analyticsConfig,
+    Map<String, Object?>? dynamicFilters,
+  }) async {
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/api/media/pivot-data',
+      data: {
+        'channel_code': channelCode,
+        'tables': tables,
+        if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+        if (search != null && search.trim().isNotEmpty)
+          'search': search.trim(),
+        if (category != null && category.trim().isNotEmpty)
+          'category': category.trim(),
+        'analytics_config': analyticsConfig ?? const <String, Object?>{},
+        'dynamic_filters': dynamicFilters ?? const <String, Object?>{},
+      },
+    );
+    final rows = (resp.data?['rows'] as List<dynamic>? ?? const []);
+    return rows.whereType<Map>().map((m) => m.cast<String, Object?>()).toList();
+  }
+
+  /// Exports a multi-tab Excel workbook mirroring all dashboard tabs + `Dados`.
+  Future<Uint8List> exportMediaExcel({
+    required String channelCode,
+    required List<String> tables,
+    String? startDate,
+    String? endDate,
+    String? search,
+    String? category,
+    Map<String, Object?>? analyticsConfig,
+    Map<String, Object?>? dynamicFilters,
+  }) async {
+    final resp = await _dio.post<List<int>>(
+      '/api/media/export-excel',
+      data: {
+        'channel_code': channelCode,
+        'tables': tables,
+        if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+        if (search != null && search.trim().isNotEmpty)
+          'search': search.trim(),
+        if (category != null && category.trim().isNotEmpty)
+          'category': category.trim(),
+        'analytics_config': analyticsConfig ?? const <String, Object?>{},
+        'dynamic_filters': dynamicFilters ?? const <String, Object?>{},
+      },
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(resp.data ?? const <int>[]);
   }
 }
 

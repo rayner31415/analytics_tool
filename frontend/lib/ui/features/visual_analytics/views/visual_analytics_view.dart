@@ -12,6 +12,7 @@ import '../../repository_manager/models/repository_node.dart';
 import '../../repository_manager/widgets/repository_picker_dialog.dart';
 
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// Dedicated visualization page that loads a DuckDB table directly into
 /// [PerspectiveViewerWidget] alongside [PerspectiveAiAssistant] (no SQL input).
@@ -79,7 +80,7 @@ class _VisualAnalyticsViewState extends State<VisualAnalyticsView> {
       setState(() => _rows = rows);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao executar consulta salva: $e');
+      setState(() => _error = 'Erro ao executar consulta salva: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) {
         setState(() => _loading = false);
@@ -169,7 +170,7 @@ class _VisualAnalyticsViewState extends State<VisualAnalyticsView> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Erro ao salvar visual: $e');
+        setState(() => _error = 'Erro ao salvar visual: ${AppMessaging.extractMessage(e)}');
       }
     }
   }
@@ -220,7 +221,7 @@ class _VisualAnalyticsViewState extends State<VisualAnalyticsView> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Erro ao carregar tabelas: $e';
+        _error = 'Erro ao carregar tabelas: ${AppMessaging.extractMessage(e)}';
       });
     }
   }
@@ -241,7 +242,7 @@ class _VisualAnalyticsViewState extends State<VisualAnalyticsView> {
       setState(() => _rows = arrowBytes);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao carregar dados de $tableName: $e');
+      setState(() => _error = 'Erro ao carregar dados de $tableName: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) {
         setState(() => _loading = false);

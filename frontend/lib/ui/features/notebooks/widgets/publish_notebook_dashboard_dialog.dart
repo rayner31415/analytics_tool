@@ -5,6 +5,7 @@ import '../../../../app/router/app_routes.dart';
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../models/notebook_models.dart';
 
 class _LayoutItemDraft {
@@ -253,7 +254,8 @@ class _PublishNotebookDashboardDialogState
       if (mounted) {
         setState(() {
           _publishing = false;
-          _error = '${context.t('Erro ao publicar dashboard')}: $e';
+          _error =
+              '${context.t('Erro ao publicar dashboard')}: ${AppMessaging.extractMessage(e)}';
         });
       }
     }

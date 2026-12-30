@@ -7,6 +7,7 @@ import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/echarts_view.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 enum _ServerViewMode { global, detail }
 
@@ -124,7 +125,7 @@ class _ServerMonitorViewState extends State<ServerMonitorView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao atualizar tokens: $e')),
+          SnackBar(content: Text('Erro ao atualizar tokens: ${AppMessaging.extractMessage(e)}')),
         );
       }
     }
@@ -145,7 +146,7 @@ class _ServerMonitorViewState extends State<ServerMonitorView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao bloquear IP: $e')),
+          SnackBar(content: Text('Erro ao bloquear IP: ${AppMessaging.extractMessage(e)}')),
         );
       }
     }
@@ -158,7 +159,7 @@ class _ServerMonitorViewState extends State<ServerMonitorView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao desbloquear IP: $e')),
+          SnackBar(content: Text('Erro ao desbloquear IP: ${AppMessaging.extractMessage(e)}')),
         );
       }
     }
@@ -203,7 +204,7 @@ class _ServerMonitorViewState extends State<ServerMonitorView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro no hard reset: $e')),
+          SnackBar(content: Text('Erro no hard reset: ${AppMessaging.extractMessage(e)}')),
         );
       }
     }

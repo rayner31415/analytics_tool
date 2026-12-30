@@ -4,6 +4,7 @@ import '../../../core/widgets/skeleton_loader.dart';
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../models/data_sync_job.dart';
 import '../widgets/data_sync_job_modal.dart';
@@ -64,7 +65,10 @@ class _DataSyncViewState extends State<DataSyncView> {
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = '${context.t('Erro ao carregar cargas')}: $e');
+      setState(
+        () => _error =
+            '${context.t('Erro ao carregar cargas')}: ${AppMessaging.extractMessage(e)}',
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -106,7 +110,11 @@ class _DataSyncViewState extends State<DataSyncView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${context.t('Erro ao alterar status')}: $e')),
+          SnackBar(
+            content: Text(
+              '${context.t('Erro ao alterar status')}: ${AppMessaging.extractMessage(e)}',
+            ),
+          ),
         );
       }
     }
@@ -184,13 +192,17 @@ class _DataSyncViewState extends State<DataSyncView> {
       await widget.authClient
           .recordDataSyncRun(job.id, {
             'status': 'error',
-            'error_message': '$e',
+            'error_message': AppMessaging.extractMessage(e),
           })
           .catchError((_) => <String, Object?>{});
       await _loadAll();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${context.t('Falha na carga')} "${job.name}": $e')),
+          SnackBar(
+            content: Text(
+              '${context.t('Falha na carga')} "${job.name}": ${AppMessaging.extractMessage(e)}',
+            ),
+          ),
         );
       }
     } finally {

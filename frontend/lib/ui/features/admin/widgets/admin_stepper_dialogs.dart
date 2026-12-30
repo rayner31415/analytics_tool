@@ -5,6 +5,7 @@ import '../../../core/l10n/app_localizations.dart';
 import '../../../core/widgets/dynamic_form/dynamic_form.dart';
 import '../../../core/widgets/dynamic_form/dynamic_form_field.dart';
 import '../../../core/widgets/dynamic_form/dynamic_stepper_form.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 List<int> _parseIntList(Object? raw) {
   if (raw is! List) return const [];
@@ -139,7 +140,7 @@ Future<bool> showClientStepperDialog(
           } catch (e) {
             if (dialogCtx.mounted) {
               ScaffoldMessenger.of(dialogCtx).showSnackBar(
-                SnackBar(content: Text('Erro ao salvar cliente: $e')),
+                SnackBar(content: Text('Erro ao salvar cliente: ${AppMessaging.extractMessage(e)}')),
               );
             }
           }
@@ -321,7 +322,7 @@ Future<bool> showAgencyStepperDialog(
           } catch (e) {
             if (dialogCtx.mounted) {
               ScaffoldMessenger.of(dialogCtx).showSnackBar(
-                SnackBar(content: Text('Erro ao salvar agência: $e')),
+                SnackBar(content: Text('Erro ao salvar agência: ${AppMessaging.extractMessage(e)}')),
               );
             }
           }
@@ -554,7 +555,7 @@ Future<bool> showUserStepperDialog(
           } catch (e) {
             if (dialogCtx.mounted) {
               ScaffoldMessenger.of(dialogCtx).showSnackBar(
-                SnackBar(content: Text('Erro ao salvar usuário: $e')),
+                SnackBar(content: Text('Erro ao salvar usuário: ${AppMessaging.extractMessage(e)}')),
               );
             }
           }
@@ -624,7 +625,7 @@ Future<bool> showCountryFormDialog(
             } catch (e) {
               if (dialogCtx.mounted) {
                 ScaffoldMessenger.of(dialogCtx).showSnackBar(
-                  SnackBar(content: Text('Erro ao salvar país: $e')),
+                  SnackBar(content: Text('Erro ao salvar país: ${AppMessaging.extractMessage(e)}')),
                 );
               }
             }

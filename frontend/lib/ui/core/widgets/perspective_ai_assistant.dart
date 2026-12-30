@@ -10,6 +10,7 @@ import 'perspective_viewer_widget.dart';
 import 'streaming_cursor.dart';
 
 import '../l10n/app_localizations.dart';
+import '../messaging/app_messaging.dart';
 /// Collapsible AI chat panel that translates natural-language requests into
 /// Perspective Viewer configurations (`plugin`, `group_by`, `split_by`, `sort`, etc.)
 /// and applies them live via [PerspectiveController].
@@ -448,7 +449,7 @@ class _PerspectiveAiAssistantState extends State<PerspectiveAiAssistant> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _messages[assistantIdx] = (isUser: false, text: 'Erro ao aplicar ação: $e');
+        _messages[assistantIdx] = (isUser: false, text: 'Erro ao aplicar ação: ${AppMessaging.extractMessage(e)}');
       });
     } finally {
       if (mounted) {

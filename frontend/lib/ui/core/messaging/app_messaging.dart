@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
@@ -79,7 +81,25 @@ class AppMessaging {
       return fallback;
     }
 
-    final text = sanitize(error.toString());
+    // Also unwrap JSON error envelopes embedded inside `Exception: HTTP 400: {...}`
+    final rawText = error.toString();
+    final jsonStart = rawText.indexOf('{');
+    final jsonEnd = rawText.lastIndexOf('}');
+    if (jsonStart >= 0 && jsonEnd > jsonStart) {
+      try {
+        final decoded = jsonDecode(rawText.substring(jsonStart, jsonEnd + 1));
+        if (decoded is Map) {
+          final msg = (decoded['message'] ?? decoded['detail'])
+              ?.toString()
+              .trim();
+          if (msg != null && msg.isNotEmpty) {
+            return sanitize(msg);
+          }
+        }
+      } catch (_) {}
+    }
+
+    final text = sanitize(rawText);
     return text.isNotEmpty ? text : fallback;
   }
 

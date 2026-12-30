@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/messaging/app_messaging.dart';
-import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/media_channel_icons.dart';
+import 'media_channel_stepper_dialog.dart';
 
 /// Modular Administration tab for linking registered Media Channels to Clients
 /// and defining the DuckDB source tables used for each client's analyses.
@@ -55,7 +55,7 @@ class _AdminClientMediaTabState extends State<AdminClientMediaTab> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao carregar vínculos de mídia: $e');
+      setState(() => _error = 'Erro ao carregar vínculos de mídia: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -71,221 +71,16 @@ class _AdminClientMediaTabState extends State<AdminClientMediaTab> {
   }
 
   Future<void> _openEditor({Map<String, Object?>? existing}) async {
-    final isEdit = existing != null;
-    var selectedClientId = (existing?['client'] as int?) ??
-        _filterClientId ??
-        (widget.clients.isNotEmpty ? widget.clients.first['id'] as int? : null);
-    var selectedChannelId = (existing?['media_channel'] as int?) ??
-        (_channels.isNotEmpty ? _channels.first['id'] as int? : null);
-    var isActive = (existing?['is_active'] as bool?) ?? true;
-
-    final existingTables = ((existing?['source_tables'] as List?) ?? const [])
-        .map((e) => e.toString())
-        .toSet();
-    final selectedTables = existingTables.isNotEmpty
-        ? existingTables
-        : <String>{'retail_price'};
-
-    final tableOptions = <String>{
-      'retail_price',
-      ...widget.availableTables,
-      ...selectedTables,
-    }.toList()
-      ..sort();
-
-    var tableFilter = '';
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final visibleTables = tableFilter.isEmpty
-              ? tableOptions
-              : tableOptions
-                  .where(
-                    (t) => t.toLowerCase().contains(tableFilter.toLowerCase()),
-                  )
-                  .toList();
-          return AlertDialog(
-            title: Text(
-              isEdit ? 'Editar Vínculo Cliente ↔ Mídia' : 'Novo Vínculo Cliente ↔ Mídia',
-            ),
-            content: SizedBox(
-              width: 520,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    DropdownButtonFormField<int?>(
-                      initialValue: selectedClientId,
-                      decoration: const InputDecoration(labelText: 'Cliente *'),
-                      items: [
-                        for (final c in widget.clients)
-                          DropdownMenuItem<int?>(
-                            value: c['id'] as int?,
-                            child: Text('${c['name']} (${c['code']})'),
-                          ),
-                      ],
-                      onChanged: isEdit
-                          ? null
-                          : (v) => setDialogState(() => selectedClientId = v),
-                    ),
-                    const SizedBox(height: AppTokens.space12),
-                    DropdownButtonFormField<int?>(
-                      initialValue: selectedChannelId,
-                      decoration: const InputDecoration(
-                        labelText: 'Meio de Mídia *',
-                      ),
-                      items: [
-                        for (final ch in _channels)
-                          DropdownMenuItem<int?>(
-                            value: ch['id'] as int?,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  resolveMediaChannelIcon(
-                                    ch['icon_name'] as String?,
-                                  ),
-                                  size: 18,
-                                  color: _parseColor(ch['color_hex'] as String?),
-                                ),
-                                const SizedBox(width: 8),
-                                Text('${ch['name']}'),
-                              ],
-                            ),
-                          ),
-                      ],
-                      onChanged: isEdit
-                          ? null
-                          : (v) {
-                              setDialogState(() {
-                                selectedChannelId = v;
-                                if (!isEdit && v != null) {
-                                  final ch = _channels.firstWhere(
-                                    (c) => c['id'] == v,
-                                    orElse: () => const {},
-                                  );
-                                  final defs = ((ch['source_tables'] as List?) ??
-                                          const [])
-                                      .map((e) => e.toString())
-                                      .toList();
-                                  if (defs.isNotEmpty) {
-                                    selectedTables
-                                      ..clear()
-                                      ..addAll(defs);
-                                  }
-                                }
-                              });
-                            },
-                    ),
-                    const SizedBox(height: AppTokens.space8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Vínculo ativo para análises do cliente'),
-                      value: isActive,
-                      onChanged: (v) => setDialogState(() => isActive = v),
-                    ),
-                    const Divider(),
-                    const Text(
-                      'Tabelas do Data Lake para análise deste cliente',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        prefixIcon: Icon(Icons.search_rounded, size: 18),
-                        hintText: 'Filtrar tabelas...',
-                      ),
-                      onChanged: (v) =>
-                          setDialogState(() => tableFilter = v.trim()),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      constraints: const BoxConstraints(maxHeight: 200),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: Theme.of(ctx)
-                              .colorScheme
-                              .outlineVariant
-                              .withValues(alpha: 0.6),
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: [
-                          for (final t in visibleTables)
-                            CheckboxListTile(
-                              dense: true,
-                              title: Text(
-                                t,
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                              value: selectedTables.contains(t),
-                              onChanged: (checked) {
-                                setDialogState(() {
-                                  if (checked == true) {
-                                    selectedTables.add(t);
-                                  } else {
-                                    selectedTables.remove(t);
-                                  }
-                                });
-                              },
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton.icon(
-                onPressed: () async {
-                  if (selectedClientId == null || selectedChannelId == null) {
-                    return;
-                  }
-                  final payload = <String, Object?>{
-                    'client': selectedClientId,
-                    'media_channel': selectedChannelId,
-                    'is_active': isActive,
-                    'source_tables': selectedTables.toList(),
-                  };
-                  try {
-                    if (isEdit) {
-                      await widget.client.updateClientMediaLink(
-                        existing['id'] as int,
-                        payload,
-                      );
-                    } else {
-                      await widget.client.createClientMediaLink(payload);
-                    }
-                    if (ctx.mounted) Navigator.of(ctx).pop(true);
-                  } catch (e) {
-                    if (ctx.mounted) {
-                      AppMessaging.showError(ctx, e);
-                    }
-                  }
-                },
-                icon: const Icon(Icons.save_rounded, size: 18),
-                label: const Text('Salvar'),
-              ),
-            ],
-          );
-        },
-      ),
+    final saved = await MediaChannelStepperDialog.showClientLink(
+      context,
+      client: widget.client,
+      availableTables: widget.availableTables,
+      clients: widget.clients,
+      channels: _channels,
+      initialClientId: _filterClientId,
+      existing: existing,
     );
-
-    if (saved == true) {
+    if (saved) {
       await _load();
       widget.onUpdated?.call();
     }
@@ -319,7 +114,7 @@ class _AdminClientMediaTabState extends State<AdminClientMediaTab> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Erro ao remover: $e')),
+            SnackBar(content: Text('Erro ao remover: ${AppMessaging.extractMessage(e)}')),
           );
         }
       }

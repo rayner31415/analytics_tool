@@ -15,6 +15,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/perspective_viewer_widget.dart';
 import '../../../core/widgets/skeleton_loader.dart';
 import '../../dashboard_canvas/widgets/kpi_canvas_widget.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../../dashboard_canvas/widgets/carousel_canvas_widget.dart';
 import '../../dashboard_canvas/widgets/multi_tab_canvas_widget.dart';
 import '../../dashboard_canvas/view_models/dashboard_canvas_view_model.dart';
@@ -348,7 +349,9 @@ class _DashboardViewerViewState extends State<DashboardViewerView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${AppLocalizations.tr('Erro ao atualizar Voilà')}: $e'),
+            content: Text(
+              '${AppLocalizations.tr('Erro ao atualizar Voilà')}: ${AppMessaging.extractMessage(e)}',
+            ),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );

@@ -14,6 +14,7 @@ import '../widgets/admin_media_channels_tab.dart';
 import '../widgets/admin_user_clients_tab.dart';
 import '../widgets/admin_stepper_dialogs.dart';
 import '../widgets/admin_summary_bar.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// Account administration & RBAC view integrated with `core_django` REST + JWT.
 ///
@@ -153,7 +154,7 @@ class _AdminManagementViewState extends State<AdminManagementView>
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao carregar dados: $e');
+      setState(() => _error = 'Erro ao carregar dados: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -200,7 +201,7 @@ class _AdminManagementViewState extends State<AdminManagementView>
                 if (mounted) {
                   setState(() {
                     _loading = false;
-                    _error = 'Falha na autenticação JWT: $e';
+                    _error = 'Falha na autenticação JWT: ${AppMessaging.extractMessage(e)}';
                   });
                 }
               }

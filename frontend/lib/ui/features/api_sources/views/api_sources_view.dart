@@ -11,6 +11,7 @@ import '../../repository_manager/models/repository_node.dart';
 import '../../repository_manager/widgets/repository_picker_dialog.dart';
 import '../models/api_endpoint_source.dart';
 import '../view_models/api_sources_view_model.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../widgets/api_endpoint_modal.dart';
 
 /// Page for managing and visualizing external API endpoints (HTTP GET via
@@ -166,7 +167,9 @@ class _ApiSourcesViewState extends State<ApiSourcesView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${AppLocalizations.tr('Erro ao salvar visual')}: $e'),
+            content: Text(
+              '${AppLocalizations.tr('Erro ao salvar visual')}: ${AppMessaging.extractMessage(e)}',
+            ),
           ),
         );
       }
@@ -244,7 +247,9 @@ class _ApiSourcesViewState extends State<ApiSourcesView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${AppLocalizations.tr('Erro ao abrir visualização')}: $e'),
+            content: Text(
+              '${AppLocalizations.tr('Erro ao abrir visualização')}: ${AppMessaging.extractMessage(e)}',
+            ),
           ),
         );
       }

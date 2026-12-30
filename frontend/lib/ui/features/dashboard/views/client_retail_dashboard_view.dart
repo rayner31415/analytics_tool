@@ -4,12 +4,16 @@ import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
 import '../../../../domain/models/dashboard_metrics.dart';
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/echarts_view.dart';
 import '../../../core/widgets/kpi_card.dart';
+import '../../../core/widgets/kpi_number_formatter.dart';
 import '../../../core/widgets/media_channel_icons.dart';
-import '../../../core/widgets/perspective_viewer_widget.dart';
 import '../../../core/widgets/skeleton_loader.dart';
+import '../widgets/dashboard_filters_overlay.dart';
+import '../widgets/inflation_area_chart_option.dart';
+import '../widgets/media_flat_pivot_view.dart';
 
 /// Main **Inflação de Mídia** dashboard.
 ///
@@ -37,10 +41,10 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
   List<Map<String, Object?>> _channels = const [];
   Map<String, Object?>? _selectedChannel;
   Map<String, Object?>? _summary;
-  List<Map<String, Object?>> _explorerRows = const [];
 
   bool _loadingChannels = false;
   bool _loadingSummary = false;
+  bool _filtersOpen = false;
   String? _error;
 
   // Shared top filters applied across all tabs
@@ -48,6 +52,8 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
   String? _selectedCategory;
   DateTimeRange? _dateRange;
   List<String> _availableCategories = const [];
+  List<Map<String, Object?>> _dynamicFilters = const [];
+  final Map<String, String> _selectedDynamicFilters = {};
 
   @override
   void initState() {
@@ -81,10 +87,16 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
     return '${d.year}-$m-$day';
   }
 
-  bool get _hasActiveFilters =>
-      _searchController.text.trim().isNotEmpty ||
-      (_selectedCategory != null && _selectedCategory!.isNotEmpty) ||
-      _dateRange != null;
+  bool get _hasActiveFilters => _activeFilterCount > 0;
+
+  int get _activeFilterCount {
+    var count = 0;
+    if (_searchController.text.trim().isNotEmpty) count++;
+    if (_selectedCategory != null && _selectedCategory!.isNotEmpty) count++;
+    if (_dateRange != null) count++;
+    count += _selectedDynamicFilters.values.where((v) => v.isNotEmpty).length;
+    return count;
+  }
 
   Future<void> _loadChannels() async {
     setState(() {
@@ -112,7 +124,7 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao carregar meios de mídia: $e');
+      setState(() => _error = AppMessaging.extractMessage(e));
     } finally {
       if (mounted) setState(() => _loadingChannels = false);
     }
@@ -120,7 +132,6 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
 
   Future<void> _loadChannelData(Map<String, Object?> channel) async {
     final code = (channel['code'] as String?) ?? 'default';
-    final name = (channel['name'] as String?) ?? code;
     final tables = ((channel['source_tables'] as List?) ?? const [])
         .map((e) => e.toString())
         .where((e) => e.isNotEmpty)
@@ -132,81 +143,40 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
       _error = null;
     });
 
+    final analyticsConfig = (_selectedChannel?['analytics_config'] as Map?)
+        ?.cast<String, Object?>();
     try {
       final data = await _apiClient.getMediaChannelSummary(
         channelCode: code,
-        tables: tables.isEmpty ? const ['retail_price'] : tables,
+        tables: tables,
         startDate: _dateRange != null ? _fmtIso(_dateRange!.start) : null,
         endDate: _dateRange != null ? _fmtIso(_dateRange!.end) : null,
         search: _searchController.text.trim(),
         category: _selectedCategory,
+        analyticsConfig: analyticsConfig,
+        dynamicFilters: _selectedDynamicFilters,
       );
       if (!mounted) return;
       final cats = ((data['available_categories'] as List?) ?? const [])
           .map((e) => e.toString())
           .toList();
+      final dyn = ((data['dynamic_filters'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => m.cast<String, Object?>())
+          .toList();
       setState(() {
         _summary = data;
         if (cats.isNotEmpty) _availableCategories = cats;
+        _dynamicFilters = dyn;
       });
-      await _loadExplorerRows(
-        (data['primary_table'] as String?) ?? 'retail_price',
-        name,
-      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Erro ao carregar dados de $name: $e';
-        _explorerRows = _buildMockExplorerRows(name);
+        _error = AppMessaging.extractMessage(e);
       });
     } finally {
       if (mounted) setState(() => _loadingSummary = false);
     }
-  }
-
-  Future<void> _loadExplorerRows(String tableName, String channelName) async {
-    try {
-      final safeTable = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(tableName)
-          ? tableName
-          : 'retail_price';
-      final rows = await _apiClient.executeQuery(
-        safeTable.toLowerCase() == 'retail_price'
-            ? "SELECT '$channelName' AS meio, product_id, product_category_name, "
-                'CAST(month_year AS VARCHAR) AS month_year, qty, unit_price, '
-                'total_price, freight_price, customers FROM retail_price LIMIT 2000'
-            : "SELECT '$channelName' AS meio, * FROM $safeTable LIMIT 2000",
-      );
-      if (!mounted) return;
-      setState(() => _explorerRows = rows);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _explorerRows = _buildMockExplorerRows(channelName));
-    }
-  }
-
-  List<Map<String, Object?>> _buildMockExplorerRows(String channelName) {
-    const categories = [
-      'bed_bath_table',
-      'watches_gifts',
-      'health_beauty',
-      'computers_accessories',
-    ];
-    final out = <Map<String, Object?>>[];
-    for (var m = 0; m < 12; m++) {
-      final month = (m + 1).toString().padLeft(2, '0');
-      final unit = 90.0 + m * 2.4;
-      final qty = 45 + ((m * 7) % 30);
-      out.add({
-        'meio': channelName,
-        'month_year': '2026-$month-01',
-        'categoria': categories[m % categories.length],
-        'qty': qty,
-        'unit_price': double.parse(unit.toStringAsFixed(2)),
-        'total_price': double.parse((unit * qty).toStringAsFixed(2)),
-        'customers': qty * 4,
-      });
-    }
-    return out;
   }
 
   Future<void> _pickDateRange() async {
@@ -236,6 +206,7 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
     setState(() {
       _selectedCategory = null;
       _dateRange = null;
+      _selectedDynamicFilters.clear();
     });
     if (_selectedChannel != null) {
       await _loadChannelData(_selectedChannel!);
@@ -251,21 +222,35 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
             const [])
         .map((e) => (e as num).toDouble())
         .toList();
-    final primaryTable = (_summary?['primary_table'] as String?) ?? 'retail_price';
+    final primaryTable = (_summary?['primary_table'] as String?) ?? '';
 
     return raw.map((k) {
       final val = (k['value'] as num?)?.toDouble() ?? 0.0;
       final fmt = k['format'] as String?;
-      final formatted = fmt == 'currency'
-          ? 'R\$ ${val.toStringAsFixed(2)}'
-          : val.round().toString();
+      final formatted = KpiNumberFormatter.format(
+        val,
+        format: fmt,
+        localeCode: AppLocalizations.current.code,
+      );
+      final kpiSpark = ((k['sparkline'] as List?) ?? const [])
+          .whereType<num>()
+          .map((e) => e.toDouble())
+          .toList();
+      final spark = kpiSpark.length >= 2
+          ? kpiSpark
+          : (evoRev.length >= 2 ? evoRev : const [1.0, 2.0, 3.0]);
+      final lastPeriod = (k['last_period'] as String?) ?? '';
+      final isLast = '${k['aggregation'] ?? ''}'.toUpperCase() == 'LAST';
+      final subtitle = isLast && lastPeriod.isNotEmpty
+          ? 'Mais recente: $lastPeriod • ${k['table'] ?? primaryTable}'
+          : 'Últimos 12 meses • ${k['table'] ?? primaryTable}';
       return KpiMetric(
         id: '${k['id']}',
         title: '${k['title']}',
         formattedValue: formatted,
         deltaPercent: (k['delta'] as num?)?.toDouble() ?? 0.0,
-        comparisonLabel: 'Tabela: $primaryTable',
-        sparkline: evoRev.length >= 2 ? evoRev : const [1, 2, 3],
+        comparisonLabel: subtitle,
+        sparkline: spark,
       );
     }).toList();
   }
@@ -414,20 +399,51 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
       };
     }
 
+    final inflationMap = (_summary?['inflation'] as Map?)
+        ?.cast<String, Object?>();
+    final modeKey = tabIndex == 0
+        ? 'ytd'
+        : tabIndex == 1
+            ? 'yoy'
+            : 'mom';
+    final backendSeries = (inflationMap?[modeKey] as Map?)
+        ?.cast<String, Object?>();
+    final backendLabels = ((backendSeries?['labels'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .toList();
+    final backendValues = ((backendSeries?['values'] as List?) ?? const [])
+        .map((e) => (e as num).toDouble())
+        .toList();
+
+    final List<String> chartLabels;
     final List<double> seriesValues;
     final String label;
-    if (tabIndex == 0) {
+    final valCol = '${backendSeries?['value_column'] ?? ''}'.trim();
+    final colHint = valCol.isNotEmpty ? ' [$valCol]' : '';
+
+    if (backendLabels.isNotEmpty && backendValues.length == backendLabels.length) {
+      chartLabels = backendLabels;
+      seriesValues = backendValues;
+      label = tabIndex == 0
+          ? 'Inflação YTD — $channelName$colHint (%)'
+          : tabIndex == 1
+              ? 'Inflação YoY — $channelName$colHint (%)'
+              : 'Inflação MoM — $channelName$colHint (%)';
+    } else if (tabIndex == 0) {
+      chartLabels = evo.labels;
       label = 'Inflação YTD — $channelName (%)';
       seriesValues = values
           .map((v) => double.parse((((v - base) / base) * 100).toStringAsFixed(2)))
           .toList();
     } else if (tabIndex == 1) {
+      chartLabels = evo.labels;
       label = 'Inflação YoY — $channelName (%)';
       seriesValues = List.generate(values.length, (i) {
         final prev = i >= 12 && values[i - 12] != 0 ? values[i - 12] : base;
         return double.parse((((values[i] - prev) / prev) * 100).toStringAsFixed(2));
       });
     } else {
+      chartLabels = evo.labels;
       label = 'Inflação MoM — $channelName (%)';
       seriesValues = List.generate(values.length, (i) {
         if (i == 0 || values[i - 1] == 0) return 0.0;
@@ -435,32 +451,11 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
       });
     }
 
-    return {
-      'tooltip': {'trigger': 'axis'},
-      'legend': {'data': [label]},
-      'dataZoom': [{'type': 'inside'}],
-      'grid': {'left': '3%', 'right': '4%', 'bottom': '8%', 'containLabel': true},
-      'xAxis': {
-        'type': 'category',
-        'boundaryGap': tabIndex == 2,
-        'data': evo.labels,
-      },
-      'yAxis': {
-        'type': 'value',
-        'axisLabel': {'formatter': '{value}%'},
-      },
-      'series': [
-        {
-          'name': label,
-          'type': tabIndex == 2 ? 'bar' : 'line',
-          'smooth': true,
-          'data': seriesValues,
-          'lineStyle': {'color': 'rgb($r,$g,$b)', 'width': 3},
-          'itemStyle': {'color': 'rgb($r,$g,$b)'},
-          if (tabIndex != 2) 'areaStyle': {'color': 'rgba($r,$g,$b,0.16)'},
-        },
-      ],
-    };
+    return buildInflationAreaChartOption(
+      labels: chartLabels,
+      values: seriesValues,
+      seriesLabel: label,
+    );
   }
 
   Widget _buildSummaryTab(ThemeData theme, Color accent, String channelName) {
@@ -559,13 +554,14 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
         .whereType<Map>()
         .map((m) => m.cast<String, Object?>())
         .toList();
-    final isMock = _summary?['is_mock'] == true;
 
     return Padding(
       padding: AppTokens.pagePaddingWide,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
         children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
           Row(
             children: [
               Expanded(
@@ -586,6 +582,13 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
                   ],
                 ),
               ),
+              DashboardFiltersToggleButton(
+                isOpen: _filtersOpen,
+                activeCount: _activeFilterCount,
+                onPressed: () =>
+                    setState(() => _filtersOpen = !_filtersOpen),
+              ),
+              const SizedBox(width: 8),
               IconButton(
                 tooltip: AppLocalizations.tr('Atualizar'),
                 onPressed: _loadingChannels || _loadingSummary
@@ -624,12 +627,6 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
                     selected: _selectedChannel?['code'] == ch['code'],
                     onSelected: (_) => _loadChannelData(ch),
                   ),
-                if (isMock)
-                  const Chip(
-                    avatar: Icon(Icons.science_outlined, size: 14),
-                    label: Text('Mock: retail_price'),
-                    visualDensity: VisualDensity.compact,
-                  ),
                 for (final t in tablesStatus)
                   Chip(
                     avatar: Icon(
@@ -649,99 +646,6 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
                   ),
               ],
             ),
-
-          const SizedBox(height: AppTokens.space8),
-
-          // Shared filter bar applied to the selected media channel across tabs
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                width: 240,
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    hintText: 'Buscar categoria ou produto...',
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 16),
-                            onPressed: () {
-                              _searchController.clear();
-                              if (_selectedChannel != null) {
-                                _loadChannelData(_selectedChannel!);
-                              }
-                            },
-                          )
-                        : null,
-                  ),
-                  onSubmitted: (_) {
-                    if (_selectedChannel != null) {
-                      _loadChannelData(_selectedChannel!);
-                    }
-                  },
-                ),
-              ),
-              if (_availableCategories.isNotEmpty)
-                SizedBox(
-                  width: 210,
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: _selectedCategory,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      labelText: 'Categoria',
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                    ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('Todas as categorias'),
-                      ),
-                      for (final c in _availableCategories)
-                        DropdownMenuItem<String?>(
-                          value: c,
-                          child: Text(c, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      setState(() => _selectedCategory = v);
-                      if (_selectedChannel != null) {
-                        _loadChannelData(_selectedChannel!);
-                      }
-                    },
-                  ),
-                ),
-              OutlinedButton.icon(
-                onPressed: _pickDateRange,
-                icon: const Icon(Icons.date_range_rounded, size: 16),
-                label: Text(
-                  _dateRange == null
-                      ? 'Período'
-                      : '${_fmtIso(_dateRange!.start)} → ${_fmtIso(_dateRange!.end)}',
-                ),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: _selectedChannel == null || _loadingSummary
-                    ? null
-                    : () => _loadChannelData(_selectedChannel!),
-                icon: const Icon(Icons.filter_alt_rounded, size: 16),
-                label: const Text('Aplicar'),
-              ),
-              if (_hasActiveFilters)
-                TextButton.icon(
-                  onPressed: _clearFilters,
-                  icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
-                  label: const Text('Limpar filtros'),
-                ),
-            ],
-          ),
 
           if (_error != null) ...[
             const SizedBox(height: AppTokens.space8),
@@ -765,7 +669,7 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
                         const Tab(text: 'Inflação YoY'),
                         const Tab(text: 'Inflação MoM'),
                         const Tab(text: 'Volume'),
-                        const Tab(text: 'Explorador (Perspective)'),
+                        const Tab(text: 'Explorador (Pivot Flat)'),
                       ],
                     ),
                     const SizedBox(height: AppTokens.space12),
@@ -808,24 +712,74 @@ class _ClientRetailDashboardViewState extends State<ClientRetailDashboardView>
                                     channelName,
                                   ),
                                 ),
-                                _explorerRows.isEmpty
-                                    ? const Center(
-                                        child: Text('Sem dados para exibir.'),
-                                      )
-                                    : PerspectiveViewerWidget(
-                                        key: ValueKey(
-                                          'media-perspective-$channelCode',
-                                        ),
-                                        data: _explorerRows,
-                                        showFilterBar: true,
-                                        initialFilterBarExpanded: true,
-                                      ),
+                                MediaFlatPivotView(
+                                  key: ValueKey('media-pivot-$channelCode'),
+                                  apiClient: _apiClient,
+                                  channelCode: channelCode,
+                                  tables: ((_selectedChannel?['source_tables']
+                                              as List?) ??
+                                          const [])
+                                      .map((e) => e.toString())
+                                      .toList(),
+                                  analyticsConfig:
+                                      (_selectedChannel?['analytics_config']
+                                              as Map?)
+                                          ?.cast<String, Object?>(),
+                                  startDate: _dateRange != null
+                                      ? _fmtIso(_dateRange!.start)
+                                      : null,
+                                  endDate: _dateRange != null
+                                      ? _fmtIso(_dateRange!.end)
+                                      : null,
+                                  search: _searchController.text.trim(),
+                                  category: _selectedCategory,
+                                  dynamicFilters: _selectedDynamicFilters,
+                                ),
                               ],
                             ),
                     ),
                   ],
                 ),
               ),
+            ),
+          ),
+        ],
+      ),
+          Positioned.fill(
+            child: DashboardFiltersOverlay(
+              isOpen: _filtersOpen,
+              onClose: () => setState(() => _filtersOpen = false),
+              searchController: _searchController,
+              availableCategories: _availableCategories,
+              selectedCategory: _selectedCategory,
+              onCategoryChanged: (v) {
+                setState(() => _selectedCategory = v);
+              },
+              dateRange: _dateRange,
+              onPickDateRange: _pickDateRange,
+              formatDate: _fmtIso,
+              onApply: () {
+                if (_selectedChannel != null) {
+                  _loadChannelData(_selectedChannel!);
+                }
+              },
+              onClear: () async {
+                await _clearFilters();
+                if (mounted) setState(() => _filtersOpen = false);
+              },
+              hasActiveFilters: _hasActiveFilters,
+              dynamicFilters: _dynamicFilters,
+              selectedDynamicFilters: _selectedDynamicFilters,
+              onDynamicFilterChanged: (col, val) {
+                setState(() {
+                  if (val == null || val.isEmpty) {
+                    _selectedDynamicFilters.remove(col);
+                  } else {
+                    _selectedDynamicFilters[col] = val;
+                  }
+                });
+              },
+              isLoading: _loadingSummary,
             ),
           ),
         ],

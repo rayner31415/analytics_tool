@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// Modular per-user, per-notebook workspace file manager panel.
 ///
@@ -63,7 +64,7 @@ class _NotebookWorkspacePanelState extends State<NotebookWorkspacePanel> {
       final list = await widget.djangoClient.listNotebookFiles(widget.notebookId);
       if (mounted) setState(() => _files = list);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = AppMessaging.extractMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -106,7 +107,7 @@ class _NotebookWorkspacePanelState extends State<NotebookWorkspacePanel> {
       );
       await _loadFiles();
     } catch (e) {
-      if (mounted) setState(() => _error = 'Erro no upload: $e');
+      if (mounted) setState(() => _error = 'Erro no upload: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
@@ -120,7 +121,7 @@ class _NotebookWorkspacePanelState extends State<NotebookWorkspacePanel> {
       );
       await _loadFiles();
     } catch (e) {
-      if (mounted) setState(() => _error = 'Erro ao excluir: $e');
+      if (mounted) setState(() => _error = 'Erro ao excluir: ${AppMessaging.extractMessage(e)}');
     }
   }
 

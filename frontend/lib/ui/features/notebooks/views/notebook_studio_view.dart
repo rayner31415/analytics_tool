@@ -17,6 +17,7 @@ import '../widgets/notebook_schedules_dialog.dart';
 import '../widgets/notebook_voila_view.dart';
 import '../widgets/notebook_workspace_panel.dart';
 import '../widgets/publish_notebook_dashboard_dialog.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// JupyterLab-style Notebook Studio supporting `.ipynb` creation, import,
 /// export, editing, and stateful Python & R execution with rich outputs.
@@ -195,7 +196,10 @@ class _NotebookStudioViewState extends State<NotebookStudioView> {
       });
     } catch (e) {
       if (mounted) {
-        _showSnack('${context.t('Erro ao carregar notebooks')}: $e', isError: true);
+        _showSnack(
+          '${context.t('Erro ao carregar notebooks')}: ${AppMessaging.extractMessage(e)}',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _loadingList = false);
@@ -237,7 +241,10 @@ class _NotebookStudioViewState extends State<NotebookStudioView> {
       });
       _showSnack(context.t('Notebook criado com sucesso.'));
     } catch (e) {
-      _showSnack('${context.t('Erro ao criar notebook')}: $e', isError: true);
+      _showSnack(
+        '${context.t('Erro ao criar notebook')}: ${AppMessaging.extractMessage(e)}',
+        isError: true,
+      );
     }
   }
 
@@ -273,7 +280,10 @@ class _NotebookStudioViewState extends State<NotebookStudioView> {
           _showSnack(context.t('Arquivo .ipynb importado com sucesso.'));
         } catch (e) {
           if (!mounted) return;
-          _showSnack('${context.t('Erro ao importar .ipynb')}: $e', isError: true);
+          _showSnack(
+            '${context.t('Erro ao importar .ipynb')}: ${AppMessaging.extractMessage(e)}',
+            isError: true,
+          );
         }
       });
       reader.readAsText(file);
@@ -384,7 +394,10 @@ class _NotebookStudioViewState extends State<NotebookStudioView> {
       }
     } catch (e) {
       if (!mounted) return;
-      _showSnack('${context.t('Erro ao salvar notebook')}: $e', isError: true);
+      _showSnack(
+        '${context.t('Erro ao salvar notebook')}: ${AppMessaging.extractMessage(e)}',
+        isError: true,
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -422,7 +435,7 @@ class _NotebookStudioViewState extends State<NotebookStudioView> {
       });
       _showSnack('Notebook duplicado como "${copy.title}".');
     } catch (e) {
-      if (mounted) _showSnack('Erro ao duplicar notebook: $e', isError: true);
+      if (mounted) _showSnack('Erro ao duplicar notebook: ${AppMessaging.extractMessage(e)}', isError: true);
     }
   }
 

@@ -8,6 +8,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/echarts_view.dart';
 import '../../../core/widgets/skeleton_loader.dart';
 import '../widgets/audit_logs_multitab_card.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 enum _AuditViewMode { global, detail }
 
@@ -90,7 +91,7 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao carregar auditoria: $e');
+      setState(() => _error = 'Erro ao carregar auditoria: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -119,7 +120,7 @@ class _AuditDashboardViewState extends State<AuditDashboardView> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro ao carregar atividade do usuário: $e')),
+        SnackBar(content: Text('Erro ao carregar atividade do usuário: ${AppMessaging.extractMessage(e)}')),
       );
     } finally {
       if (mounted) setState(() => _loadingActivity = false);

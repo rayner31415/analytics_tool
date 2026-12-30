@@ -9,6 +9,7 @@ import '../../notebooks/models/notebook_models.dart';
 import '../../notebooks/widgets/notebook_output_renderer.dart';
 
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 class MultiTabItem {
   const MultiTabItem({
     required this.id,
@@ -166,7 +167,7 @@ class _MultiTabCanvasWidgetState extends State<MultiTabCanvasWidget>
     } catch (e) {
       if (mounted) {
         setState(() {
-          _tabErrors[tab.id] = 'Erro ao carregar dados: $e';
+          _tabErrors[tab.id] = 'Erro ao carregar dados: ${AppMessaging.extractMessage(e)}';
           _loadingTabs.remove(tab.id);
         });
       }

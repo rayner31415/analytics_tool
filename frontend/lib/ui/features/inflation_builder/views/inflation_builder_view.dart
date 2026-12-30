@@ -10,6 +10,7 @@ import '../../../core/widgets/app_dropdown_menu.dart';
 import '../../../core/widgets/searchable_multi_select.dart';
 import '../../../core/widgets/perspective_viewer_widget.dart';
 import '../../../core/widgets/sql_editor.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// Modular builder to compute YtD, YoY, and MoM inflation and materialize it
 /// as a DuckDB Materialized View (`mv_*`), saving metadata to `core_django`.
@@ -144,7 +145,7 @@ class _InflationBuilderViewState extends State<InflationBuilderView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Erro ao carregar tabelas: $e';
+        _error = 'Erro ao carregar tabelas: ${AppMessaging.extractMessage(e)}';
         _loadingTables = false;
       });
     }
@@ -270,7 +271,7 @@ class _InflationBuilderViewState extends State<InflationBuilderView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Erro ao gerar Materialized View: $e';
+        _error = 'Erro ao gerar Materialized View: ${AppMessaging.extractMessage(e)}';
         _building = false;
       });
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../../data/services/core_django_client.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// ViewModel for [DashboardsListView] with backend pagination, infinite scroll,
 /// search, category filtering, and Card/List view mode toggle.
@@ -102,7 +103,7 @@ class DashboardsListViewModel extends ChangeNotifier {
         _items[rollbackIdx] = Map<String, Object?>.from(_items[rollbackIdx])
           ..['is_favorite'] = previous;
       }
-      _error = 'Erro ao atualizar favorito: $e';
+      _error = 'Erro ao atualizar favorito: ${AppMessaging.extractMessage(e)}';
       notifyListeners();
     }
   }
@@ -126,7 +127,7 @@ class DashboardsListViewModel extends ChangeNotifier {
         ..addAll(resp.items);
       _hasNext = resp.hasNext;
     } catch (e) {
-      _error = 'Erro ao carregar dashboards: $e';
+      _error = 'Erro ao carregar dashboards: ${AppMessaging.extractMessage(e)}';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -150,7 +151,7 @@ class DashboardsListViewModel extends ChangeNotifier {
       _items.addAll(resp.items);
       _hasNext = resp.hasNext;
     } catch (e) {
-      _error = 'Erro ao carregar mais dashboards: $e';
+      _error = 'Erro ao carregar mais dashboards: ${AppMessaging.extractMessage(e)}';
     } finally {
       _isLoadingMore = false;
       notifyListeners();
@@ -163,7 +164,7 @@ class DashboardsListViewModel extends ChangeNotifier {
       _items.removeWhere((e) => e['id'] == id);
       notifyListeners();
     } catch (e) {
-      _error = 'Erro ao excluir dashboard: $e';
+      _error = 'Erro ao excluir dashboard: ${AppMessaging.extractMessage(e)}';
       notifyListeners();
     }
   }

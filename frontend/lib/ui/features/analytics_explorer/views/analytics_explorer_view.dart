@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/perspective_ai_assistant.dart';
 import '../../../core/widgets/perspective_viewer_widget.dart';
@@ -226,7 +227,7 @@ class _AnalyticsExplorerViewState extends State<AnalyticsExplorerView> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Erro ao salvar consulta: $e');
+        setState(() => _error = 'Erro ao salvar consulta: ${AppMessaging.extractMessage(e)}');
       }
     }
   }
@@ -268,7 +269,7 @@ class _AnalyticsExplorerViewState extends State<AnalyticsExplorerView> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Erro ao gerar SQL com IA: $e');
+        setState(() => _error = 'Erro ao gerar SQL com IA: ${AppMessaging.extractMessage(e)}');
       }
     } finally {
       if (mounted) {
@@ -288,7 +289,7 @@ class _AnalyticsExplorerViewState extends State<AnalyticsExplorerView> {
       setState(() => _tables = tables);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao carregar tabelas do DuckDB: $e');
+      setState(() => _error = 'Erro ao carregar tabelas do DuckDB: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) {
         setState(() => _loadingTables = false);
@@ -320,7 +321,7 @@ class _AnalyticsExplorerViewState extends State<AnalyticsExplorerView> {
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao executar query: $e');
+      setState(() => _error = AppMessaging.extractMessage(e));
     } finally {
       if (mounted) {
         setState(() => tab.isLoading = false);
@@ -381,7 +382,7 @@ class _AnalyticsExplorerViewState extends State<AnalyticsExplorerView> {
         }
       } catch (e) {
         if (mounted) {
-          setState(() => _error = 'Erro ao carregar CSV: $e');
+          setState(() => _error = 'Erro ao carregar CSV: ${AppMessaging.extractMessage(e)}');
         }
       } finally {
         if (mounted) {

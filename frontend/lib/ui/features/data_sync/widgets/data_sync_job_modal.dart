@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../../../core/widgets/app_dropdown_menu.dart';
 import '../../../core/widgets/sql_editor.dart';
 import 'etl_query_params_editor.dart';
@@ -156,7 +157,10 @@ class _DataSyncJobModalState extends State<_DataSyncJobModal> {
         });
       } catch (e) {
         if (mounted) {
-          setState(() => _error = '${context.t('Erro ao ler arquivo JSON')}: $e');
+          setState(
+            () => _error =
+                '${context.t('Erro ao ler arquivo JSON')}: ${AppMessaging.extractMessage(e)}',
+          );
         }
       }
     });
@@ -241,7 +245,10 @@ class _DataSyncJobModalState extends State<_DataSyncJobModal> {
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = '${context.t('Erro ao salvar carga')}: $e');
+      setState(
+        () => _error =
+            '${context.t('Erro ao salvar carga')}: ${AppMessaging.extractMessage(e)}',
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }

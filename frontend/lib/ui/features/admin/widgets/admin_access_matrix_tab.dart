@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/widgets/app_dropdown_menu.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../../../core/widgets/searchable_multi_select.dart';
 
 /// Interactive Admin panel to assign a User's Agency (showing live visible
@@ -145,7 +146,11 @@ class _AdminAccessMatrixTabState extends State<AdminAccessMatrixTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${context.t('Erro ao salvar acessos')}: $e')),
+          SnackBar(
+            content: Text(
+              '${context.t('Erro ao salvar acessos')}: ${AppMessaging.extractMessage(e)}',
+            ),
+          ),
         );
       }
     } finally {

@@ -47,6 +47,7 @@ class MediaChannelSerializer(serializers.ModelSerializer):
         required=False,
         default=list,
     )
+    analytics_config = serializers.JSONField(required=False, default=dict)
 
     class Meta:
         model = MediaChannel
@@ -58,6 +59,7 @@ class MediaChannelSerializer(serializers.ModelSerializer):
             "color_hex",
             "icon_name",
             "source_tables",
+            "analytics_config",
             "is_active",
             "created_at",
             "updated_at",
@@ -80,6 +82,13 @@ class MediaChannelSerializer(serializers.ModelSerializer):
 
     def validate_source_tables(self, value):
         return _normalize_tables(value)
+
+    def validate_analytics_config(self, value):
+        if value is None:
+            return {}
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("analytics_config deve ser um objeto JSON.")
+        return value
 
 
 class IsAdminOrReadOnly(permissions.BasePermission):

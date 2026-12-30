@@ -10,6 +10,7 @@ import 'package:web/web.dart' as web;
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/perspective_viewer_widget.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../models/notebook_models.dart';
 
 /// Callback triggered when an interactive Jupyter widget (`interact`,
@@ -767,7 +768,8 @@ class _HtmlWidgetOutputState extends State<_HtmlWidgetOutput> {
       _postToIframe({
         'type': 'nb-widget-result',
         'widget_id': widgetId,
-        'html': '<pre class="nb-cb-err">Erro no widget: $e</pre>',
+        'html':
+            '<pre class="nb-cb-err">Erro no widget: ${AppMessaging.extractMessage(e)}</pre>',
       });
     }
   }

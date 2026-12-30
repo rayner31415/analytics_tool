@@ -10,6 +10,7 @@ import '../widgets/repository_dialogs.dart';
 import '../widgets/repository_inspector_panel.dart';
 import '../widgets/repository_sidebar.dart';
 import '../widgets/repository_toolbar.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 class RepositoryManagerView extends StatefulWidget {
   const RepositoryManagerView({super.key, required this.authClient});
@@ -92,7 +93,10 @@ class _RepositoryManagerViewState extends State<RepositoryManagerView> {
         _showSnack(_viewModel.errorMessage!, isError: true);
       }
     } catch (e) {
-      _showSnack('${AppLocalizations.tr('Erro ao listar recursos')}: $e', isError: true);
+      _showSnack(
+        '${AppLocalizations.tr('Erro ao listar recursos')}: ${AppMessaging.extractMessage(e)}',
+        isError: true,
+      );
     }
   }
 
@@ -144,7 +148,7 @@ class _RepositoryManagerViewState extends State<RepositoryManagerView> {
           if (!mounted) return;
           _showSnack('Cópia criada: "${dup['name']}".');
         } catch (e) {
-          if (mounted) _showSnack('Erro ao duplicar: $e', isError: true);
+          if (mounted) _showSnack('Erro ao duplicar: ${AppMessaging.extractMessage(e)}', isError: true);
         }
       case RepositoryNodeAction.rename:
         final result = await showDialog<CreateFolderResult>(

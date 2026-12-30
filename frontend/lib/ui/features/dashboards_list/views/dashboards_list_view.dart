@@ -11,6 +11,7 @@ import '../view_models/dashboards_list_view_model.dart';
 import '../widgets/dashboard_list_item_widgets.dart';
 
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 /// Page listing user-created Dashboards with Card/List toggle, search,
 /// category filter, animated loading, and backend-paginated infinite scroll.
 class DashboardsListView extends StatefulWidget {
@@ -81,7 +82,7 @@ class _DashboardsListViewState extends State<DashboardsListView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao duplicar dashboard: $e')),
+          SnackBar(content: Text('Erro ao duplicar dashboard: ${AppMessaging.extractMessage(e)}')),
         );
       }
     }
@@ -157,7 +158,7 @@ class _DashboardsListViewState extends State<DashboardsListView> {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Erro ao compartilhar: $e'),
+                              content: Text('Erro ao compartilhar: ${AppMessaging.extractMessage(e)}'),
                             ),
                           );
                         }

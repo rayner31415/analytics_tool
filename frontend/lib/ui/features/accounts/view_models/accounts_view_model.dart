@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../data/repositories/accounts_repository.dart';
 import '../../../../domain/models/organization_account.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// MVVM ViewModel for multi-account / workspace management.
 class AccountsViewModel extends ChangeNotifier {
@@ -96,7 +97,7 @@ class AccountsViewModel extends ChangeNotifier {
         region: region,
       );
     } catch (e) {
-      _errorMessage = 'Não foi possível criar a conta: $e';
+      _errorMessage = 'Não foi possível criar a conta: ${AppMessaging.extractMessage(e)}';
     } finally {
       _isMutating = false;
       notifyListeners();
@@ -116,7 +117,7 @@ class AccountsViewModel extends ChangeNotifier {
         status: nextStatus,
       );
     } catch (e) {
-      _errorMessage = 'Não foi possível atualizar o status: $e';
+      _errorMessage = 'Não foi possível atualizar o status: ${AppMessaging.extractMessage(e)}';
     } finally {
       _isMutating = false;
       notifyListeners();

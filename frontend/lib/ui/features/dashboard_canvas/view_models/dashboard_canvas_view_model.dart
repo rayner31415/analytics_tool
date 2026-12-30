@@ -5,6 +5,7 @@ import '../../../../data/services/analytics_fastapi_client.dart';
 import '../../../../data/services/core_django_client.dart';
 
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 /// Data model for a single card placed on the [SliverDashboard] canvas.
 class CanvasCardData {
   CanvasCardData({
@@ -175,7 +176,7 @@ class DashboardCanvasViewModel extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      _error = 'Erro ao carregar dashboard: $e';
+      _error = 'Erro ao carregar dashboard: ${AppMessaging.extractMessage(e)}';
       notifyListeners();
     }
   }
@@ -230,7 +231,7 @@ class DashboardCanvasViewModel extends ChangeNotifier {
       }
       return true;
     } catch (e) {
-      _error = 'Erro ao salvar dashboard: $e';
+      _error = 'Erro ao salvar dashboard: ${AppMessaging.extractMessage(e)}';
       notifyListeners();
       return false;
     }
@@ -251,7 +252,7 @@ class DashboardCanvasViewModel extends ChangeNotifier {
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
     } catch (e) {
-      _error = 'Erro ao carregar relatórios: $e';
+      _error = 'Erro ao carregar relatórios: ${AppMessaging.extractMessage(e)}';
     } finally {
       _loadingReports = false;
       notifyListeners();
@@ -308,7 +309,7 @@ class DashboardCanvasViewModel extends ChangeNotifier {
       );
       notifyListeners();
     } catch (e) {
-      _error = 'Erro ao carregar dados de $tableName: $e';
+      _error = 'Erro ao carregar dados de $tableName: ${AppMessaging.extractMessage(e)}';
       notifyListeners();
     }
   }

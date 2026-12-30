@@ -5,6 +5,7 @@ import '../../../../data/services/core_django_client.dart';
 import '../../../core/permissions/access_policy.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/skeleton_loader.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// Modular management view for creating Access Profiles (RBAC),
 /// configuring allowed modules/pages, DuckDB tables, action permissions,
@@ -161,7 +162,7 @@ class _AccessProfilesViewState extends State<AccessProfilesView>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Erro ao carregar perfis de acesso: $e';
+        _error = 'Erro ao carregar perfis de acesso: ${AppMessaging.extractMessage(e)}';
         _loading = false;
       });
     }
@@ -253,7 +254,7 @@ class _AccessProfilesViewState extends State<AccessProfilesView>
       await _loadAll(selectId: saved['id'] as int?);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Falha ao salvar perfil: $e');
+      setState(() => _error = 'Falha ao salvar perfil: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -287,7 +288,7 @@ class _AccessProfilesViewState extends State<AccessProfilesView>
       await _loadAll();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Falha ao excluir perfil: $e');
+      setState(() => _error = 'Falha ao excluir perfil: ${AppMessaging.extractMessage(e)}');
     }
   }
 

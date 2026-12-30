@@ -30,6 +30,11 @@ class ClientMediaLinkSerializer(serializers.ModelSerializer):
     channel_default_tables = serializers.JSONField(
         source="media_channel.source_tables", read_only=True
     )
+    media_channel_analytics_config = serializers.JSONField(
+        source="media_channel.analytics_config", read_only=True
+    )
+    effective_analytics_config = serializers.SerializerMethodField()
+    analytics_config = serializers.JSONField(required=False, default=dict)
     source_tables = serializers.ListField(
         child=serializers.CharField(),
         required=False,
@@ -49,6 +54,9 @@ class ClientMediaLinkSerializer(serializers.ModelSerializer):
             "media_channel_color",
             "media_channel_icon",
             "channel_default_tables",
+            "media_channel_analytics_config",
+            "effective_analytics_config",
+            "analytics_config",
             "source_tables",
             "is_active",
             "created_at",
@@ -63,9 +71,26 @@ class ClientMediaLinkSerializer(serializers.ModelSerializer):
             "media_channel_color",
             "media_channel_icon",
             "channel_default_tables",
+            "media_channel_analytics_config",
+            "effective_analytics_config",
             "created_at",
             "updated_at",
         ]
+
+    def get_effective_analytics_config(self, obj: ClientMediaLink) -> dict:
+        if isinstance(obj.analytics_config, dict) and obj.analytics_config:
+            return obj.analytics_config
+        ch_cfg = getattr(obj.media_channel, "analytics_config", None)
+        return ch_cfg if isinstance(ch_cfg, dict) else {}
+
+    def validate_analytics_config(self, value):
+        if value is None:
+            return {}
+        if not isinstance(value, dict):
+            raise serializers.ValidationError(
+                "analytics_config deve ser um objeto JSON."
+            )
+        return value
 
     def validate_source_tables(self, value):
         return _normalize_tables(value)

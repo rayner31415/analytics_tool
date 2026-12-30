@@ -18,6 +18,7 @@ import '../models/methodology_input_schema.dart';
 import '../widgets/dynamic_methodology_inputs.dart';
 import '../widgets/methodology_catalog_sidebar.dart';
 import '../widgets/methodology_schema_builder.dart';
+import '../../../core/messaging/app_messaging.dart';
 
 /// MetricGate-style Statistical Lab with a categorized Methodology Catalog,
 /// dynamic schema-driven input & column widgets, Markdown + LaTeX docs,
@@ -196,7 +197,7 @@ class _StatisticalLabViewState extends State<StatisticalLabView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Erro ao carregar tabelas: $e';
+        _error = 'Erro ao carregar tabelas: ${AppMessaging.extractMessage(e)}';
         _loadingTables = false;
       });
     }
@@ -251,7 +252,7 @@ class _StatisticalLabViewState extends State<StatisticalLabView> {
       } catch (e) {
         if (!mounted) return;
         setState(() {
-          _error = 'Erro ao carregar CSV: $e';
+          _error = 'Erro ao carregar CSV: ${AppMessaging.extractMessage(e)}';
           _uploadingCsv = false;
         });
       }
@@ -471,7 +472,7 @@ class _StatisticalLabViewState extends State<StatisticalLabView> {
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Erro ao criar metodologia: $e');
+        setState(() => _error = 'Erro ao criar metodologia: ${AppMessaging.extractMessage(e)}');
       }
     }
   }
@@ -514,7 +515,7 @@ class _StatisticalLabViewState extends State<StatisticalLabView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Erro ao salvar metodologia: $e';
+        _error = 'Erro ao salvar metodologia: ${AppMessaging.extractMessage(e)}';
         _savingMethodology = false;
       });
     }
@@ -530,7 +531,7 @@ class _StatisticalLabViewState extends State<StatisticalLabView> {
         setState(() => _syncEditorsFromMethodology(builtinMethodologies.first));
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Erro ao excluir metodologia: $e');
+      if (mounted) setState(() => _error = 'Erro ao excluir metodologia: ${AppMessaging.extractMessage(e)}');
     }
   }
 
@@ -589,7 +590,8 @@ class _StatisticalLabViewState extends State<StatisticalLabView> {
       } catch (e) {
         if (!mounted) return;
         setState(() {
-          _error = 'Tabela salva "$outTable" não pôde ser carregada: $e';
+          _error =
+              'Tabela salva "$outTable" não pôde ser carregada: ${AppMessaging.extractMessage(e)}';
           _running = false;
         });
       }
@@ -602,7 +604,7 @@ class _StatisticalLabViewState extends State<StatisticalLabView> {
       await _loadSavedAnalyses();
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Erro ao excluir análise salva: $e');
+        setState(() => _error = 'Erro ao excluir análise salva: ${AppMessaging.extractMessage(e)}');
       }
     }
   }
@@ -783,7 +785,7 @@ class _StatisticalLabViewState extends State<StatisticalLabView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Erro ao executar análise: $e';
+        _error = 'Erro ao executar análise: ${AppMessaging.extractMessage(e)}';
         _running = false;
       });
     }

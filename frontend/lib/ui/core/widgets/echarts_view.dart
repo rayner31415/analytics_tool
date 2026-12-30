@@ -13,7 +13,7 @@ class _EChartsInstance {}
 
 extension _EChartsInstanceExt on _EChartsInstance {
   external void setOption(JSAny? option, [bool notMerge]);
-  external void resize();
+  external void resize([JSAny? opts]);
   external void dispose();
 }
 
@@ -43,6 +43,8 @@ class _EChartsViewState extends State<EChartsView> {
   late final web.HTMLDivElement _container;
   _EChartsInstance? _chart;
   web.ResizeObserver? _resizeObserver;
+  double _lastW = 0;
+  double _lastH = 0;
 
   @override
   void initState() {
@@ -57,20 +59,44 @@ class _EChartsViewState extends State<EChartsView> {
       _viewType,
       (int viewId) => _container,
     );
-
-    WidgetsBinding.instance.addPostFrameCallback((_) => _initChart());
   }
 
-  void _initChart() {
-    if (!mounted || _chart != null) return;
-    _chart = _echartsInit(_container);
-    _chart?.setOption(widget.option.jsify(), true);
+  void _ensureChartAndSize(double width, double height) {
+    if (!mounted) return;
+    final hasValidSize =
+        width.isFinite && height.isFinite && width > 4 && height > 4;
+    if (!hasValidSize) return;
 
-    _resizeObserver = web.ResizeObserver(
-      ((JSArray<web.ResizeObserverEntry> entries, web.ResizeObserver obs) {
-        _chart?.resize();
-      }).toJS,
-    )..observe(_container);
+    _container.style.width = '${width.floor()}px';
+    _container.style.height = '${height.floor()}px';
+
+    if (_chart == null) {
+      _chart = _echartsInit(_container);
+      _chart?.setOption(widget.option.jsify(), true);
+      _lastW = width;
+      _lastH = height;
+      _chart?.resize(
+        {'width': width.floor(), 'height': height.floor()}.jsify(),
+      );
+
+      _resizeObserver = web.ResizeObserver(
+        ((JSArray<web.ResizeObserverEntry> entries, web.ResizeObserver obs) {
+          if (_lastW > 4 && _lastH > 4) {
+            _chart?.resize(
+              {'width': _lastW.floor(), 'height': _lastH.floor()}.jsify(),
+            );
+          } else {
+            _chart?.resize();
+          }
+        }).toJS,
+      )..observe(_container);
+    } else if ((width - _lastW).abs() >= 1 || (height - _lastH).abs() >= 1) {
+      _lastW = width;
+      _lastH = height;
+      _chart?.resize(
+        {'width': width.floor(), 'height': height.floor()}.jsify(),
+      );
+    }
   }
 
   @override
@@ -80,6 +106,15 @@ class _EChartsViewState extends State<EChartsView> {
       _container.style.pointerEvents = widget.interactive ? 'auto' : 'none';
     }
     _chart?.setOption(widget.option.jsify(), true);
+    if (_lastW > 4 && _lastH > 4) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _chart?.resize(
+            {'width': _lastW.floor(), 'height': _lastH.floor()}.jsify(),
+          );
+        }
+      });
+    }
   }
 
   @override
@@ -92,7 +127,15 @@ class _EChartsViewState extends State<EChartsView> {
 
   @override
   Widget build(BuildContext context) {
-    return HtmlElementView(viewType: _viewType);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final h = constraints.maxHeight;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _ensureChartAndSize(w, h);
+        });
+        return HtmlElementView(viewType: _viewType);
+      },
+    );
   }
 }
-

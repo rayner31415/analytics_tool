@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/widgets/app_dropdown_menu.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../models/api_endpoint_source.dart';
 
 /// Opens a modal dialog to create or edit an [ApiEndpointSource] (GET or WebSocket)
@@ -204,7 +205,8 @@ class _ApiEndpointModalState extends State<_ApiEndpointModal> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _feedback = '${context.t('Erro ao salvar endpoint')}: $e';
+        _feedback =
+            '${context.t('Erro ao salvar endpoint')}: ${AppMessaging.extractMessage(e)}';
         _feedbackIsError = true;
       });
     } finally {

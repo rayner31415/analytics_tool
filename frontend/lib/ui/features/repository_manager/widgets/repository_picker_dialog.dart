@@ -3,6 +3,7 @@ import '../../../core/widgets/skeleton_loader.dart';
 
 import '../../../../data/services/core_django_client.dart';
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 import '../models/repository_node.dart';
 
 enum _PickerMode { save, open }
@@ -180,7 +181,10 @@ class _RepositoryPickerDialogState extends State<RepositoryPickerDialog> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = '${context.t('Erro ao carregar repositório')}: $e');
+      setState(
+        () => _error =
+            '${context.t('Erro ao carregar repositório')}: ${AppMessaging.extractMessage(e)}',
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -192,7 +196,12 @@ class _RepositoryPickerDialogState extends State<RepositoryPickerDialog> {
       await widget.authClient.syncRepositoryNodes();
       await _loadNodes();
     } catch (e) {
-      if (mounted) setState(() => _error = '${context.t('Erro ao sincronizar')}: $e');
+      if (mounted) {
+        setState(
+          () => _error =
+              '${context.t('Erro ao sincronizar')}: ${AppMessaging.extractMessage(e)}',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -242,7 +251,12 @@ class _RepositoryPickerDialogState extends State<RepositoryPickerDialog> {
         setState(() => _currentFolderId = newId);
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '${context.t('Erro ao criar pasta')}: $e');
+      if (mounted) {
+        setState(
+          () => _error =
+              '${context.t('Erro ao criar pasta')}: ${AppMessaging.extractMessage(e)}',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

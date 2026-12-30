@@ -966,6 +966,7 @@ class MediaChannel(models.Model):
     color_hex = models.CharField(max_length=16, default="#6366F1")
     icon_name = models.CharField(max_length=64, default="campaign")
     source_tables = models.JSONField(default=list, blank=True)
+    analytics_config = models.JSONField(default=dict, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -991,6 +992,7 @@ class ClientMediaLink(models.Model):
         related_name="client_links",
     )
     source_tables = models.JSONField(default=list, blank=True)
+    analytics_config = models.JSONField(default=dict, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

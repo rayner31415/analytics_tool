@@ -14,6 +14,7 @@ import '../../repository_manager/models/repository_node.dart';
 import '../../repository_manager/widgets/repository_picker_dialog.dart';
 
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/messaging/app_messaging.dart';
 class _ReportTabState {
   _ReportTabState({
     required this.id,
@@ -115,7 +116,7 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
     } catch (e) {
       if (!mounted) return;
       setState(
-        () => _error = 'Erro ao inicializar construtor de relatórios: $e',
+        () => _error = 'Erro ao inicializar construtor de relatórios: ${AppMessaging.extractMessage(e)}',
       );
     } finally {
       if (mounted) {
@@ -210,7 +211,7 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao adicionar aba: $e');
+      setState(() => _error = 'Erro ao adicionar aba: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) {
         setState(() => _loading = false);
@@ -256,7 +257,7 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
       );
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Erro ao adicionar visualização: $e');
+        setState(() => _error = 'Erro ao adicionar visualização: ${AppMessaging.extractMessage(e)}');
       }
     }
   }
@@ -282,7 +283,7 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Erro ao atualizar tabela da aba: $e');
+      setState(() => _error = 'Erro ao atualizar tabela da aba: ${AppMessaging.extractMessage(e)}');
     } finally {
       if (mounted) {
         setState(() => _loading = false);
@@ -361,7 +362,7 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Erro ao abrir relatório: $e');
+        setState(() => _error = 'Erro ao abrir relatório: ${AppMessaging.extractMessage(e)}');
       }
     }
   }
@@ -382,7 +383,7 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
         ),
       );
     } catch (e) {
-      if (mounted) setState(() => _error = 'Erro ao duplicar relatório: $e');
+      if (mounted) setState(() => _error = 'Erro ao duplicar relatório: ${AppMessaging.extractMessage(e)}');
     }
   }
 
@@ -457,7 +458,7 @@ class _ReportBuilderViewState extends State<ReportBuilderView> {
       );
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Erro ao salvar relatório: $e');
+        setState(() => _error = 'Erro ao salvar relatório: ${AppMessaging.extractMessage(e)}');
       }
     }
   }
