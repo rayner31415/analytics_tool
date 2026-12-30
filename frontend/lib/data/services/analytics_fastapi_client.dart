@@ -689,6 +689,47 @@ class AnalyticsFastApiClient {
     return Uint8List.fromList(resp.data ?? const <int>[]);
   }
 
+  /// Returns filtered pivot data as an Apache Arrow IPC binary stream.
+  Future<({Uint8List bytes, String table, List<String> columns})>
+      getMediaPivotArrow({
+    required String channelCode,
+    required List<String> tables,
+    String? startDate,
+    String? endDate,
+    String? search,
+    String? category,
+    Map<String, Object?>? analyticsConfig,
+    Map<String, Object?>? dynamicFilters,
+  }) async {
+    final resp = await _dio.post<List<int>>(
+      '/api/media/pivot-data/arrow',
+      data: {
+        'channel_code': channelCode,
+        'tables': tables,
+        if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+        if (search != null && search.trim().isNotEmpty)
+          'search': search.trim(),
+        if (category != null && category.trim().isNotEmpty)
+          'category': category.trim(),
+        'analytics_config': analyticsConfig ?? const <String, Object?>{},
+        'dynamic_filters': dynamicFilters ?? const <String, Object?>{},
+      },
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final rawCols = resp.headers.value('x-pivot-columns') ?? '';
+    final cols = rawCols
+        .split(',')
+        .map((c) => c.trim())
+        .where((c) => c.isNotEmpty)
+        .toList();
+    return (
+      bytes: Uint8List.fromList(resp.data ?? const <int>[]),
+      table: resp.headers.value('x-pivot-table') ?? '',
+      columns: cols,
+    );
+  }
+
   /// Returns filtered raw rows for the configured Perspective Pivot table.
   Future<List<Map<String, Object?>>> getMediaPivotRows({
     required String channelCode,

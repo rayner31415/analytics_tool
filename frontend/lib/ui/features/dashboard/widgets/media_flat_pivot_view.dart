@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
@@ -48,7 +49,8 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
   bool _loading = false;
   bool _exporting = false;
   String? _error;
-  List<Map<String, Object?>> _rows = const [];
+  Uint8List? _arrowBytes;
+  List<String> _availableColumns = const [];
   String _loadedTable = '';
   String _loadedFilterKey = '';
 
@@ -139,9 +141,7 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
     final colFields = _extractColFields(cfg);
     final valueFields = _extractValueFields(cfg);
 
-    final availableCols = _rows.isNotEmpty
-        ? _rows.first.keys.toSet()
-        : const <String>{};
+    final availableCols = _availableColumns.toSet();
 
     // Preserve exact configured order for rows, columns, and values
     final validRows = availableCols.isEmpty
@@ -197,14 +197,7 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
   @override
   void initState() {
     super.initState();
-    final initial = widget.initialRows;
-    if (initial != null && initial.isNotEmpty) {
-      _rows = initial;
-      _loadedTable = _resolveTableName();
-      _loadedFilterKey = _buildFilterKey();
-    } else {
-      _loadRows();
-    }
+    _loadRows();
   }
 
   @override
@@ -224,14 +217,16 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
     if (tableName.isEmpty) {
       setState(() {
         _error = null;
-        _rows = const [];
+        _arrowBytes = null;
+        _availableColumns = const [];
       });
       return;
     }
     if (!_safeIdent.hasMatch(tableName)) {
       setState(() {
         _error = 'Nome de tabela inválido: $tableName';
-        _rows = const [];
+        _arrowBytes = null;
+        _availableColumns = const [];
       });
       return;
     }
@@ -243,7 +238,7 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
     });
 
     try {
-      final rows = await widget.apiClient.getMediaPivotRows(
+      final result = await widget.apiClient.getMediaPivotArrow(
         channelCode: widget.channelCode,
         tables: widget.tables,
         startDate: widget.startDate,
@@ -255,15 +250,17 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
       );
       if (!mounted) return;
       setState(() {
-        _rows = rows;
-        _loadedTable = tableName;
+        _arrowBytes = result.bytes.isEmpty ? null : result.bytes;
+        _availableColumns = result.columns;
+        _loadedTable = result.table.isNotEmpty ? result.table : tableName;
         _loadedFilterKey = filterKey;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = AppMessaging.extractMessage(e);
-        _rows = const [];
+        _arrowBytes = null;
+        _availableColumns = const [];
       });
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -325,12 +322,13 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
         valueFields.map((v) => '${v.aggregation}(${v.column})').join(', '),
       if (rowFields.isNotEmpty) 'linhas: ${rowFields.join(" → ")}',
       if (colFields.isNotEmpty) 'colunas: ${colFields.join(" → ")}',
-      '${_rows.length} linha(s)',
+      if (_arrowBytes != null)
+        'Arrow IPC (${(_arrowBytes!.lengthInBytes / 1024).toStringAsFixed(1)} KB)',
     ];
 
     final pConfig = _buildPerspectiveConfig(tableName);
     final viewerKey =
-        'pv-pivot-${widget.channelCode}-$tableName-${jsonEncode(pConfig)}-${_rows.length}';
+        'pv-pivot-${widget.channelCode}-$tableName-${jsonEncode(pConfig)}-${_arrowBytes?.lengthInBytes ?? 0}-$_loadedFilterKey';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -355,8 +353,9 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
               icon: const Icon(Icons.refresh_rounded, size: 18),
             ),
             OutlinedButton.icon(
-              onPressed:
-                  _exporting || _rows.isEmpty ? null : () => _exportExcel(),
+              onPressed: _exporting || _arrowBytes == null
+                  ? null
+                  : () => _exportExcel(),
               icon: _exporting
                   ? const SizedBox(
                       width: 14,
@@ -382,7 +381,7 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
                         textAlign: TextAlign.center,
                       ),
                     )
-                  : _rows.isEmpty
+                  : _arrowBytes == null
                       ? Center(
                           child: Text(
                             'Nenhum dado encontrado para a tabela "$tableName".',
@@ -395,7 +394,7 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
                       : PerspectiveViewerWidget(
                           key: ValueKey(viewerKey),
                           controller: _controller,
-                          data: _rows,
+                          data: _arrowBytes!,
                           showFilterBar: true,
                           config: pConfig,
                         ),

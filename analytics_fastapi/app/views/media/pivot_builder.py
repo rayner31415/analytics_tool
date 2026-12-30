@@ -254,6 +254,61 @@ def get_media_pivot_rows(
     return {"table": table, "rows": rows, "total_rows": len(rows)}
 
 
+def get_media_pivot_arrow(
+    *,
+    requested_tables: list[str],
+    analytics_config: dict[str, Any] | None,
+    user: UserContext,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    search: str | None = None,
+    category: str | None = None,
+    dynamic_filters: dict[str, Any] | None = None,
+    max_rows: int = 50000,
+) -> tuple[str | None, bytes, list[str]]:
+    """Returns filtered pivot table data encoded as an Apache Arrow IPC stream."""
+    available_list = repository.list_tables(user)
+    available_map = {t["table"].lower(): t for t in available_list}
+
+    pivot_cfg = (analytics_config or {}).get("pivot") or {}
+    if not isinstance(pivot_cfg, dict):
+        pivot_cfg = {}
+
+    preferred_tbl = str(pivot_cfg.get("table") or "").strip().lower()
+    meta = available_map.get(preferred_tbl) if preferred_tbl else None
+    if meta is None:
+        for t in requested_tables:
+            meta = available_map.get(str(t).strip().lower())
+            if meta is not None:
+                break
+    if meta is None:
+        return None, b"", []
+
+    table = meta["table"]
+    if not is_safe_ident(table):
+        return table, b"", []
+
+    cols = [c["name"] for c in meta.get("columns", [])]
+    period_col = pick_col(cols, ["month_year"], ["date", "data", "month", "mes", "period"])
+    cat_col = pick_col(cols, ["product_category_name"], ["category", "categoria", "segment", "grupo"])
+    where_parts = build_where_parts(
+        cols,
+        period_col=period_col,
+        cat_col=cat_col,
+        start_date=start_date,
+        end_date=end_date,
+        search=search,
+        category=category,
+        dynamic_filters=dynamic_filters,
+    )
+    where_sql = join_where(where_parts)
+    arrow_bytes = repository.execute_query_arrow(
+        f"SELECT * FROM {table} {where_sql} LIMIT {int(max_rows)}",
+        user,
+    )
+    return table, arrow_bytes, cols
+
+
 def export_pivot_xlsx(pivot_result: dict[str, Any]) -> bytes:
     """Exports the flat pivot result as an Excel (.xlsx) workbook."""
     from openpyxl import Workbook

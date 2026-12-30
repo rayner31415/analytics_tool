@@ -10,6 +10,7 @@ from .pivot_builder import (
     build_flat_pivot,
     export_pivot_csv,
     export_pivot_xlsx,
+    get_media_pivot_arrow,
     get_media_pivot_rows,
 )
 from .service import build_media_channel_summary
@@ -80,6 +81,39 @@ def get_media_channel_summary(
         raise HTTPException(
             status_code=400,
             detail=f"Erro ao gerar sumário do meio de mídia '{channel_code}': {exc}",
+        ) from exc
+
+
+@router.post("/pivot-data/arrow")
+def post_media_pivot_data_arrow(
+    payload: MediaSummaryRequest,
+    user: UserContext = Depends(get_current_user),
+):
+    """Returns filtered pivot table rows as an Apache Arrow IPC binary stream."""
+    try:
+        table, arrow_bytes, cols = get_media_pivot_arrow(
+            requested_tables=payload.tables,
+            analytics_config=payload.analytics_config,
+            user=user,
+            start_date=payload.start_date,
+            end_date=payload.end_date,
+            search=payload.search,
+            category=payload.category,
+            dynamic_filters=payload.dynamic_filters,
+        )
+        return Response(
+            content=arrow_bytes,
+            media_type="application/vnd.apache.arrow.stream",
+            headers={
+                "X-Pivot-Table": table or "",
+                "X-Pivot-Columns": ",".join(cols),
+                "Access-Control-Expose-Headers": "X-Pivot-Table, X-Pivot-Columns",
+            },
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Erro ao carregar Arrow da pivot '{payload.channel_code}': {exc}",
         ) from exc
 
 

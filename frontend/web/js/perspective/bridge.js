@@ -168,7 +168,19 @@ window.perspectiveBridge = {
     const expectedTableName = firstPanelKey ? cfg.panels[firstPanelKey].table : "untitled-1";
 
     if (options.data !== undefined && options.data !== null) {
-      table = await worker.table(options.data, { name: expectedTableName });
+      let tableData = options.data;
+      if (tableData instanceof Uint8Array) {
+        tableData = tableData.buffer.slice(
+          tableData.byteOffset,
+          tableData.byteOffset + tableData.byteLength
+        );
+      } else if (ArrayBuffer.isView(tableData) && tableData.buffer) {
+        tableData = tableData.buffer.slice(
+          tableData.byteOffset,
+          tableData.byteOffset + tableData.byteLength
+        );
+      }
+      table = await worker.table(tableData, { name: expectedTableName });
       if (cfg && (cfg.layout || cfg.panels)) {
         await viewer.load(worker);
       } else {
