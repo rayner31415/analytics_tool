@@ -82,7 +82,8 @@ class InflationTabLayout extends StatelessWidget {
                         height: extraHeight,
                         child: SummarySingleChartCard(
                           chart: extraCharts[i],
-                          chartKey: 'inf-ext-$modeKey-$channelKey-$i',
+                          chartKey:
+                              'inf-ext-$modeKey-$channelKey-$i-${extraCharts[i]['format'] ?? 'float'}',
                           accentColor:
                               i == 0 ? accentColor : const Color(0xFF0EA5E9),
                         ),
@@ -101,7 +102,8 @@ class InflationTabLayout extends StatelessWidget {
                           height: extraHeight,
                           child: SummarySingleChartCard(
                             chart: extraCharts[i],
-                            chartKey: 'inf-ext-$modeKey-$channelKey-$i',
+                            chartKey:
+                                'inf-ext-$modeKey-$channelKey-$i-${extraCharts[i]['format'] ?? 'float'}',
                             accentColor:
                                 i == 0 ? accentColor : const Color(0xFF0EA5E9),
                           ),

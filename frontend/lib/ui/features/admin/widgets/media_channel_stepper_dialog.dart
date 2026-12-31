@@ -129,14 +129,17 @@ class _PivotValueDraft {
   _PivotValueDraft({
     required this.column,
     this.aggregation = 'SUM',
+    this.format = 'float',
   });
 
   String column;
   String aggregation;
+  String format;
 
   Map<String, Object?> toJson() => {
         'column': column,
         'aggregation': aggregation,
+        'format': format,
       };
 }
 
@@ -147,6 +150,7 @@ class _SummaryChartPairDraft {
     this.dateColumn = '',
     this.metricColumn = '',
     this.aggregation = 'SUM',
+    this.format = 'float',
     this.shareColumn = '',
     this.secondaryChartType = 'share',
     this.topN = 6,
@@ -157,6 +161,7 @@ class _SummaryChartPairDraft {
   String dateColumn;
   String metricColumn;
   String aggregation;
+  String format;
   String shareColumn;
   String secondaryChartType;
   int topN;
@@ -167,6 +172,7 @@ class _SummaryChartPairDraft {
         'date_column': dateColumn,
         'metric_column': metricColumn,
         'aggregation': aggregation,
+        'format': format,
         'share_column': shareColumn,
         'secondary_chart_type': secondaryChartType,
         'top_n': topN,
@@ -334,8 +340,11 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
         final col = '${item['column'] ?? ''}'.trim();
         var agg = '${item['aggregation'] ?? 'SUM'}'.trim().toUpperCase();
         if (agg == 'LAST' || agg.isEmpty) agg = 'SUM';
+        final fmt = '${item['format'] ?? 'float'}'.trim().toLowerCase();
         if (col.isNotEmpty) {
-          _pivotValues.add(_PivotValueDraft(column: col, aggregation: agg));
+          _pivotValues.add(
+            _PivotValueDraft(column: col, aggregation: agg, format: fmt),
+          );
         }
       }
     } else {
@@ -360,6 +369,7 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
         final rawType =
             '${item['secondary_chart_type'] ?? 'share'}'.trim().toLowerCase();
         final secType = rawType == 'top' ? 'top' : 'share';
+        final fmt = '${item['format'] ?? 'float'}'.trim().toLowerCase();
         _summaryChartPairs.add(
           _SummaryChartPairDraft(
             title: '${item['title'] ?? 'Métrica ${_summaryChartPairs.length + 1}'}',
@@ -367,6 +377,7 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
             dateColumn: '${item['date_column'] ?? ''}',
             metricColumn: '${item['metric_column'] ?? ''}',
             aggregation: agg,
+            format: fmt,
             shareColumn: '${item['share_column'] ?? ''}',
             secondaryChartType: secType,
             topN: topN.clamp(2, 15),
@@ -400,6 +411,7 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
           final chartType = (rawType == 'share' || rawType == 'top')
               ? rawType
               : 'evolution';
+          final fmt = '${item['format'] ?? 'float'}'.trim().toLowerCase();
           list.add(
             _SummaryChartPairDraft(
               title: '${item['title'] ?? '${mode.toUpperCase()} Extra ${list.length + 1}'}',
@@ -407,6 +419,7 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
               dateColumn: '${item['date_column'] ?? ''}',
               metricColumn: '${item['metric_column'] ?? ''}',
               aggregation: agg,
+              format: fmt,
               shareColumn: '${item['share_column'] ?? ''}',
               secondaryChartType: chartType,
               topN: topN.clamp(2, 15),
@@ -439,6 +452,7 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
                 .contains(rawType)
             ? rawType
             : 'evolution';
+        final fmt = '${item['format'] ?? 'float'}'.trim().toLowerCase();
         _volumeGrid.add(
           _SummaryChartPairDraft(
             title: '${item['title'] ?? 'Volume ${_volumeGrid.length + 1}'}',
@@ -446,6 +460,7 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
             dateColumn: '${item['date_column'] ?? ''}',
             metricColumn: '${item['metric_column'] ?? ''}',
             aggregation: agg,
+            format: fmt,
             shareColumn: '${item['share_column'] ?? ''}',
             secondaryChartType: volType,
             topN: topN.clamp(2, 15),
@@ -1709,6 +1724,28 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
                         setState(() => item.aggregation = v ?? 'SUM'),
                   ),
                 ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownMenu<String>(
+                    key: ValueKey('inf-ext-fmt-$mode-$idx-${item.format}'),
+                    initialSelection: item.format,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: false,
+                    enableFilter: false,
+                    requestFocusOnTap: true,
+                    label: const Text('Formato'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: [
+                      for (final f in _fmtOptions)
+                        DropdownMenuEntry(value: f.value, label: f.label),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => item.format = v ?? 'float'),
+                  ),
+                ),
               ],
             ),
             if (needsGroupCol) ...[
@@ -2104,6 +2141,28 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: DropdownMenu<String>(
+                    key: ValueKey('sum-fmt-$idx-${pair.format}'),
+                    initialSelection: pair.format,
+                    expandedInsets: EdgeInsets.zero,
+                    enableSearch: false,
+                    enableFilter: false,
+                    requestFocusOnTap: true,
+                    label: const Text('Formato'),
+                    inputDecorationTheme: const InputDecorationTheme(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    dropdownMenuEntries: [
+                      for (final f in _fmtOptions)
+                        DropdownMenuEntry(value: f.value, label: f.label),
+                    ],
+                    onSelected: (v) =>
+                        setState(() => pair.format = v ?? 'float'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownMenu<String>(
                     key: ValueKey('sum-shr-$idx-$safeTbl-${pair.shareColumn}'),
                     initialSelection: cols.contains(pair.shareColumn)
                         ? pair.shareColumn
@@ -2435,6 +2494,28 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
                           setState(() => item.aggregation = v ?? 'SUM'),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownMenu<String>(
+                      key: ValueKey('vol-fmt-$idx-${item.format}'),
+                      initialSelection: item.format,
+                      expandedInsets: EdgeInsets.zero,
+                      enableSearch: false,
+                      enableFilter: false,
+                      requestFocusOnTap: true,
+                      label: const Text('Formato'),
+                      inputDecorationTheme: const InputDecorationTheme(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      dropdownMenuEntries: [
+                        for (final f in _fmtOptions)
+                          DropdownMenuEntry(value: f.value, label: f.label),
+                      ],
+                      onSelected: (v) =>
+                          setState(() => item.format = v ?? 'float'),
+                    ),
+                  ),
                   if (needsGroup) ...[
                     const SizedBox(width: 8),
                     Expanded(
@@ -2638,6 +2719,32 @@ class _MediaChannelStepperDialogState extends State<MediaChannelStepperDialog> {
                       ],
                       onSelected: (v) => setState(
                         () => _pivotValues[i].aggregation = v ?? 'SUM',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 2,
+                    child: DropdownMenu<String>(
+                      key: ValueKey(
+                        'piv-fmt-$i-${_pivotValues[i].format}',
+                      ),
+                      initialSelection: _pivotValues[i].format,
+                      expandedInsets: EdgeInsets.zero,
+                      enableSearch: false,
+                      enableFilter: false,
+                      requestFocusOnTap: true,
+                      label: const Text('Formato'),
+                      inputDecorationTheme: const InputDecorationTheme(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      dropdownMenuEntries: [
+                        for (final f in _fmtOptions)
+                          DropdownMenuEntry(value: f.value, label: f.label),
+                      ],
+                      onSelected: (v) => setState(
+                        () => _pivotValues[i].format = v ?? 'float',
                       ),
                     ),
                   ),

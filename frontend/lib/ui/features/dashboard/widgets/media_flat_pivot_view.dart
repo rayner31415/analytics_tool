@@ -112,27 +112,65 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
     return out;
   }
 
-  List<({String column, String aggregation})> _extractValueFields(
+  List<({String column, String aggregation, String format})>
+      _extractValueFields(
     Map<String, Object?> cfg,
   ) {
-    final out = <({String column, String aggregation})>[];
+    final out = <({String column, String aggregation, String format})>[];
     final raw = cfg['value_fields'];
     if (raw is List && raw.isNotEmpty) {
       for (final item in raw.whereType<Map>()) {
         final col = '${item['column'] ?? ''}'.trim();
         final agg = '${item['aggregation'] ?? 'SUM'}'.trim().toUpperCase();
+        final fmt = '${item['format'] ?? 'float'}'.trim().toLowerCase();
         if (col.isNotEmpty) {
-          out.add((column: col, aggregation: agg));
+          out.add((column: col, aggregation: agg, format: fmt));
         }
       }
       return out;
     }
     final legacyCol = '${cfg['value_field'] ?? ''}'.trim();
     final legacyAgg = '${cfg['aggregation'] ?? 'SUM'}'.trim().toUpperCase();
+    final legacyFmt = '${cfg['format'] ?? 'float'}'.trim().toLowerCase();
     if (legacyCol.isNotEmpty) {
-      out.add((column: legacyCol, aggregation: legacyAgg));
+      out.add((column: legacyCol, aggregation: legacyAgg, format: legacyFmt));
     }
     return out;
+  }
+
+  Map<String, Object?> _perspectiveNumberFormat(String fmt) {
+    switch (fmt) {
+      case 'currency':
+        return {
+          'number_format': {
+            'style': 'currency',
+            'currency': 'BRL',
+            'minimumFractionDigits': 2,
+            'maximumFractionDigits': 2,
+          },
+        };
+      case 'percent':
+        return {
+          'number_format': {
+            'minimumFractionDigits': 2,
+            'maximumFractionDigits': 2,
+          },
+        };
+      case 'integer':
+        return {
+          'number_format': {
+            'minimumFractionDigits': 0,
+            'maximumFractionDigits': 0,
+          },
+        };
+      default:
+        return {
+          'number_format': {
+            'minimumFractionDigits': 2,
+            'maximumFractionDigits': 2,
+          },
+        };
+    }
   }
 
   Map<String, Object?> _buildPerspectiveConfig(String tableName) {
@@ -173,14 +211,17 @@ class _MediaFlatPivotViewState extends State<MediaFlatPivotView> {
     if (validValues.isNotEmpty) {
       final colOrder = <String>[];
       final aggMap = <String, String>{};
+      final colsConfig = <String, Object?>{};
       for (final v in validValues) {
         if (!colOrder.contains(v.column)) {
           colOrder.add(v.column);
         }
         aggMap[v.column] = _mapAgg(v.aggregation);
+        colsConfig[v.column] = _perspectiveNumberFormat(v.format);
       }
       pConfig['columns'] = colOrder;
       pConfig['aggregates'] = aggMap;
+      pConfig['columns_config'] = colsConfig;
     }
 
     return pConfig;

@@ -59,6 +59,9 @@ def _build_single_pair(
     metric_col = col_low.get(str(cfg.get("metric_column") or "").strip().lower())
     share_col = col_low.get(str(cfg.get("share_column") or "").strip().lower())
     agg = _safe_agg(cfg.get("aggregation"))
+    num_fmt = str(cfg.get("format") or "float").strip().lower()
+    if num_fmt not in ("currency", "percent", "integer", "float"):
+        num_fmt = "float"
     chart_type = str(cfg.get("chart_type") or "").strip().lower()
     if chart_type not in ("evolution", "share", "top"):
         chart_type = ""
@@ -207,6 +210,7 @@ def _build_single_pair(
         "metric_column": metric_col,
         "share_column": share_col or "",
         "aggregation": agg,
+        "format": num_fmt,
         "chart_type": chart_type or secondary_type,
         "secondary_chart_type": secondary_type,
         "top_n": top_n,

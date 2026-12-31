@@ -211,6 +211,11 @@ window.perspectiveBridge = {
         } catch (e) {
           console.warn("restore fallback:", e);
         }
+        if (cfg.columns_config && typeof cfg.columns_config === "object") {
+          try {
+            await viewer.restore({ columns_config: cfg.columns_config });
+          } catch (_) { }
+        }
       }
     } else if (targetTheme) {
       try {

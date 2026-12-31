@@ -49,6 +49,17 @@ class SummaryChartPairsGrid extends StatelessWidget {
     return '#$r$g$b';
   }
 
+  String _axisFmtTemplate(Object? rawFmt) {
+    switch ('${rawFmt ?? 'float'}'.trim().toLowerCase()) {
+      case 'currency':
+        return 'R\$ {value}';
+      case 'percent':
+        return '{value}%';
+      default:
+        return '{value}';
+    }
+  }
+
   Map<String, Object?> _buildEvolutionOption(
     Map<String, Object?> pair,
     Color color,
@@ -74,7 +85,11 @@ class SummaryChartPairsGrid extends StatelessWidget {
       'dataZoom': [{'type': 'inside'}],
       'grid': {'left': 56, 'right': 20, 'top': 24, 'bottom': 32},
       'xAxis': {'type': 'category', 'data': labels},
-      'yAxis': {'type': 'value', 'scale': true},
+      'yAxis': {
+        'type': 'value',
+        'scale': true,
+        'axisLabel': {'formatter': _axisFmtTemplate(pair['format'])},
+      },
       'series': [
         {
           'name': metricCol.isNotEmpty ? '$title ($agg $metricCol)' : title,
@@ -215,7 +230,10 @@ class SummaryChartPairsGrid extends StatelessWidget {
       'grid': {'left': 124, 'right': 24, 'top': 16, 'bottom': 28},
       'xAxis': {
         'type': 'value',
-        'axisLabel': {'color': labelColor},
+        'axisLabel': {
+          'color': labelColor,
+          'formatter': _axisFmtTemplate(pair['format']),
+        },
       },
       'yAxis': {
         'type': 'category',
@@ -302,6 +320,7 @@ class SummaryChartPairsGrid extends StatelessWidget {
     final secType = '${pair['secondary_chart_type'] ?? 'share'}'.toLowerCase();
     final isTop = secType == 'top';
     final topN = pair['top_n'] ?? 6;
+    final fmt = '${pair['format'] ?? 'float'}'.toLowerCase();
     final evoLabels = (((pair['evolution'] as Map?)?['labels'] as List?) ??
             const [])
         .toList();
@@ -314,7 +333,8 @@ class SummaryChartPairsGrid extends StatelessWidget {
 
     final evoCard = _buildChartCard(
       context,
-      chartKey: 'sum-evo-$channelKey-$index-$metricCol-$agg-${evoLabels.length}',
+      chartKey:
+          'sum-evo-$channelKey-$index-$metricCol-$agg-$fmt-${evoLabels.length}',
       heading: '$title — Evolução',
       subtitle: metricCol.isNotEmpty ? '$agg($metricCol)' : '',
       option: _buildEvolutionOption(pair, pairColor),
@@ -326,7 +346,7 @@ class SummaryChartPairsGrid extends StatelessWidget {
         ? _buildChartCard(
             context,
             chartKey:
-                'sum-top-$channelKey-$index-$metricCol-$shareCol-$topN-${topLabels.length}',
+                'sum-top-$channelKey-$index-$metricCol-$shareCol-$topN-$fmt-${topLabels.length}',
             heading: '$title — Top $topN',
             subtitle: shareCol.isNotEmpty ? 'por $shareCol ($agg $metricCol)' : '',
             option: _buildTopOption(pair, Theme.of(context)),
@@ -428,13 +448,15 @@ class SummarySingleChartCard extends StatelessWidget {
     final shareCol = '${chart['share_column'] ?? ''}';
     final agg = '${chart['aggregation'] ?? 'SUM'}';
     final topN = chart['top_n'] ?? 6;
+    final fmt = '${chart['format'] ?? 'float'}'.toLowerCase();
 
     if (type == 'top') {
       final topLabels =
           (((chart['top'] as Map?)?['labels'] as List?) ?? const []).toList();
       return helper._buildChartCard(
         context,
-        chartKey: '$chartKey-top-$metricCol-$shareCol-$topN-${topLabels.length}',
+        chartKey:
+            '$chartKey-top-$metricCol-$shareCol-$topN-$fmt-${topLabels.length}',
         heading: '$title — Top $topN',
         subtitle: shareCol.isNotEmpty ? 'por $shareCol ($agg $metricCol)' : '',
         option: helper._buildTopOption(chart, theme),
@@ -463,7 +485,7 @@ class SummarySingleChartCard extends StatelessWidget {
             .toList();
     return helper._buildChartCard(
       context,
-      chartKey: '$chartKey-evo-$metricCol-$agg-${evoLabels.length}',
+      chartKey: '$chartKey-evo-$metricCol-$agg-$fmt-${evoLabels.length}',
       heading: '$title — Evolução',
       subtitle: metricCol.isNotEmpty ? '$agg($metricCol)' : '',
       option: helper._buildEvolutionOption(chart, accentColor),

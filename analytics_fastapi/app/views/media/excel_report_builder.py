@@ -199,6 +199,17 @@ def _autosize_columns(ws, max_width: int = 38) -> None:
         ws.column_dimensions[col_letter].width = max(12, min(max_len + 3, max_width))
 
 
+def _excel_num_fmt(raw_fmt: str | None) -> str:
+    fmt = str(raw_fmt or "float").strip().lower()
+    if fmt == "currency":
+        return '"R$ "#,##0.00'
+    if fmt == "percent":
+        return '0.00"%"'
+    if fmt == "integer":
+        return "#,##0"
+    return "#,##0.00"
+
+
 def _write_evolution_block(
     ws,
     *,
@@ -207,6 +218,7 @@ def _write_evolution_block(
     evo: dict[str, Any],
     chart_anchor: str,
     line_color: str = "0072B2",
+    num_fmt: str = "#,##0.00",
 ) -> int:
     """Writes an evolution table + native LineChart. Returns next free row."""
     from openpyxl.chart import LineChart, Reference
@@ -225,7 +237,7 @@ def _write_evolution_block(
     for lbl, val in zip(labels, values):
         ws.cell(row=r, column=1, value=lbl)
         c = ws.cell(row=r, column=2, value=round(val, 2))
-        c.number_format = "#,##0.00"
+        c.number_format = num_fmt
         r += 1
 
     if len(labels) >= 2:
@@ -320,6 +332,7 @@ def _write_top_block(
     title: str,
     top: dict[str, Any],
     chart_anchor: str,
+    num_fmt: str = "#,##0.00",
 ) -> int:
     """Writes a Top N ranking table + horizontal BarChart."""
     from openpyxl.chart import BarChart, Reference
@@ -338,7 +351,7 @@ def _write_top_block(
     for lbl, val in zip(labels, values):
         ws.cell(row=r, column=1, value=lbl)
         c = ws.cell(row=r, column=2, value=round(val, 2))
-        c.number_format = "#,##0.00"
+        c.number_format = num_fmt
         r += 1
 
     if labels:
@@ -395,6 +408,7 @@ def _write_generic_chart_item(
             title=label,
             top=item.get("top") or {},
             chart_anchor=chart_anchor,
+            num_fmt=_excel_num_fmt(item.get("format")),
         )
 
     if c_type == "share":
@@ -415,6 +429,7 @@ def _write_generic_chart_item(
         evo=item.get("evolution") or {},
         chart_anchor=chart_anchor,
         line_color=_OKABE_ITO[color_idx % len(_OKABE_ITO)],
+        num_fmt=_excel_num_fmt(item.get("format")),
     )
 
 
@@ -573,6 +588,7 @@ def build_media_excel_workbook(
             evo=pair.get("evolution") or {},
             chart_anchor=f"H{next_row}",
             line_color=_OKABE_ITO[idx % len(_OKABE_ITO)],
+            num_fmt=_excel_num_fmt(pair.get("format")),
         )
         if sec_type == "top":
             top_n = pair.get("top_n") or 6
@@ -582,6 +598,7 @@ def build_media_excel_workbook(
                 title=f"{p_title} — Top {top_n}" + (f" por {p_share_col}" if p_share_col else ""),
                 top=pair.get("top") or {},
                 chart_anchor=f"H{next_row}",
+                num_fmt=_excel_num_fmt(pair.get("format")),
             )
         else:
             next_row = _write_share_block(
